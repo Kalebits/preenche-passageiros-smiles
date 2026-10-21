@@ -25,6 +25,18 @@
   // ---------- regras dos dados ----------
   const semAcento = (s) => (s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
   const digitos = (s) => (s || "").replace(/\D/g, "");
+  // CPF de verdade (dígitos verificadores): um celular de 11 dígitos quase nunca passa.
+  function cpfValido(d) {
+    if (!/^\d{11}$/.test(d) || /^(\d)\1+$/.test(d)) return false;
+    for (const t of [9, 10]) {
+      let soma = 0;
+      for (let i = 0; i < t; i++) soma += d[i] * (t + 1 - i);
+      if ((soma * 10) % 11 % 10 !== Number(d[t])) return false;
+    }
+    return true;
+  }
+  // 11 dígitos: CPF se for válido; inválido com cara de celular (DDD + 9) é telefone.
+  const ehCpf = (d) => d.length === 11 && (cpfValido(d) || !/^[1-9]{2}9/.test(d));
   function telefone(s) {
     let d = digitos(s);
     if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
@@ -78,18 +90,21 @@
     const lista = blocos.map((bloco) => {
       const p = {};
       for (const parte of bloco.split(/[\n,;]+/).flatMap(pedacos).map((x) => x.replace(/^\s*sobrenomes?\s*[:=-]\s*(.+)$/i, "SOBRENOME:$1")
-        .replace(/^\s*(?:primeiros?\s+)?nomes?(?:\s+completo)?\s*[:=-]\s*(.+)$/i, "NOME:$1"))
-        .map((x) => /^(VALIDADE|PASSAPORTE|SOBRENOME|NOME):/.test(x) ? x : x.replace(/^\s*[A-Za-zÀ-ÿ ]{2,20}\s*[:=-]\s*/, (m) => /cpf|nasc|tel|cel|fone|e-?mail|passaporte|nome/i.test(m) ? "" : m).trim()).filter(Boolean)) {
+        .replace(/^\s*(?:primeiros?\s+)?nomes?(?:\s+completo)?\s*[:=-]\s*(.+)$/i, "NOME:$1")
+        .replace(/^\s*nacionalidade\s*[:=-]\s*(.+)$/i, "NACIONALIDADE:$1").replace(/^\s*pa[ií]s(?:\s+emissor)?\s*[:=-]\s*(.+)$/i, "PAIS:$1"))
+        .map((x) => /^(VALIDADE|PASSAPORTE|SOBRENOME|NOME|NACIONALIDADE|PAIS):/.test(x) ? x : x.replace(/^\s*[A-Za-zÀ-ÿ ]{2,20}\s*[:=-]\s*/, (m) => /cpf|nasc|tel|cel|fone|e-?mail|passaporte|nome/i.test(m) ? "" : m).trim()).filter(Boolean)) {
         if (parte.startsWith("VALIDADE:")) { p.passaporte_validade = ((x) => x.replace(/[.-]/g, "/").replace(/^(\d)\//, "0$1/").replace(/\/(\d)\//, "/0$1/"))(parte.slice(9)); continue; }
         if (parte.startsWith("PASSAPORTE:")) { p.passaporte = parte.slice(11); continue; }
         if (parte.startsWith("SOBRENOME:")) { p.sobrenome = parte.slice(10).trim(); p.sobrenome_informado = true; continue; }
+        if (parte.startsWith("NACIONALIDADE:")) { p.nacionalidade = parte.slice(14).trim(); continue; }
+        if (parte.startsWith("PAIS:")) { p.passaporte_pais = parte.slice(5).trim(); continue; }
         if (parte.startsWith("NOME:") && !p.nome) { p.nome = parte.slice(5).trim(); p.nome_rotulado = true; continue; }
         const dig = parte.replace(/\D/g, "");
         if (/@/.test(parte)) p.email = parte.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/)?.[0] || "";
         else if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d{4}$/.test(parte)) p.nascimento ||= parte.replace(/[.-]/g, "/").replace(/^(\d)\//, "0$1/").replace(/\/(\d)\//, "/0$1/");
-        else if (!/[A-Za-zÀ-ÿ]/.test(parte) && dig.length === 11 && !p.cpf) p.cpf = dig;
+        else if (!/[A-Za-zÀ-ÿ]/.test(parte) && ehCpf(dig) && !p.cpf) p.cpf = dig;
         else if (!/[A-Za-zÀ-ÿ]/.test(parte) && dig.length >= 10 && dig.length <= 13) p.telefone = dig;
-        else if (/^[A-Za-z]{1,3}\d{5,8}$/.test(parte.replace(/\s/g, ""))) p.passaporte = parte.replace(/\s/g, "").toUpperCase();
+        else if (/^[A-Za-z]{1,3}\d{5,8}$/.test(parte.replace(/\s/g, "")) && !/^\s*(RG|CNH|CI|SSP)/i.test(parte)) p.passaporte = parte.replace(/\s/g, "").toUpperCase();
         else if (/[A-Za-zÀ-ÿ]{2}/.test(parte) && !p.nome) {
           const [nome, ...resto] = parte.split(/\s+/);
           Object.assign(p, { nome, sobrenome: resto.join(" ") });
@@ -168,7 +183,7 @@
   // Erros que o site mostra dentro do cartão (ex.: "Bebês devem ter até 1 ano e 11 meses…").
   const errosDoSite = (cartao) => [...cartao.querySelectorAll("[class*=error i], [role=alert]")]
     .map((e) => e.innerText.replace(/error_outline/g, "").replace(/\s+/g, " ").trim())
-    .filter((t) => t && !/viajantes favoritos/i.test(t));
+    .filter((t) => t && !/viajantes favoritos|notificações pelo WhatsApp/i.test(t));
 
   // Tela internacional: não tem "Tipo de documento"; tem Passaporte, Vencimento e País emissor.
   const telaInternacional = () => !!document.querySelector('[id="text-input-personalData.passportNumber"]');
@@ -340,6 +355,20 @@
   zona.addEventListener("drop", (ev) => { ev.preventDefault(); zona.classList.remove("sobre"); adicionar(ev.dataTransfer.files); });
 
   const internacional = telaInternacional;
+  // País emissor do passaporte que não veio: pela nacionalidade; sem ela, Brasil (aviso "confira").
+  const PAISES = { brasileira: "Brasil", brasileiro: "Brasil", americana: "Estados Unidos", americano: "Estados Unidos",
+    argentina: "Argentina", argentino: "Argentina", venezuelana: "Venezuela", venezuelano: "Venezuela",
+    portuguesa: "Portugal", portugues: "Portugal", colombiana: "Colômbia", colombiano: "Colômbia",
+    paraguaia: "Paraguai", paraguaio: "Paraguai", uruguaia: "Uruguai", uruguaio: "Uruguai", chilena: "Chile",
+    chileno: "Chile", peruana: "Peru", peruano: "Peru", boliviana: "Bolívia", boliviano: "Bolívia",
+    italiana: "Itália", italiano: "Itália", espanhola: "Espanha", espanhol: "Espanha", francesa: "França",
+    frances: "França", alema: "Alemanha", alemao: "Alemanha", cubana: "Cuba", cubano: "Cuba", haitiana: "Haiti", haitiano: "Haiti" };
+  function completarPais(p) {
+    if (!p.passaporte || p.passaporte_pais) return;
+    const nac = (p.nacionalidade || "").trim();
+    p.passaporte_pais = PAISES[semAcento(nac).toLowerCase()] || nac || "Brasil";
+    p.pais_deduzido = true;
+  }
   const aviso = (classe, texto) => { const d = document.createElement("div"); d.className = classe; d.textContent = texto; return d; };
   const CAMPOS = [["nome", "Nome(s)"], ["sobrenome", "Sobrenome(s)"], ["nascimento", "Nascimento"], ["sexo", "Sexo"],
     ["cpf", "CPF"], ["passaporte", "Passaporte"], ["passaporte_validade", "Vencimento passaporte"],
@@ -363,9 +392,10 @@
     const caixa = document.createElement("div");
     caixa.className = "pax";
     caixa.dataset.sobrenomeInformado = p.sobrenome_informado ? "1" : "";
+    const pais = p.pais_deduzido ? `<div class="atencao">País emissor do passaporte não veio: usei ${p.passaporte_pais}. Confira.</div>` : "";
     const genero = !p.sexo ? `<div class="erro">Gênero desconhecido: não deu para saber pelo nome. Escreva Masculino ou Feminino.</div>`
       : p.sexo_origem === "nome" ? `<div class="atencao">Gênero deduzido pelo nome (${p.sexo}): confira.</div>` : "";
-    caixa.innerHTML = `<h3>Passageiro ${i + 1}</h3>${genero}<div class="grade"></div>
+    caixa.innerHTML = `<h3>Passageiro ${i + 1}</h3>${genero}${pais}<div class="grade"></div>
       <div class="linha">Preencher no viajante <select></select><button class="acao" style="margin:0;flex:1">Preencher</button></div>
       <div class="res"></div>`;
     for (const [k, rotulo] of CAMPOS) {
@@ -444,6 +474,7 @@
         const valores = [...new Set(lista.map((p) => (p[k] || "").trim()).filter(Boolean))];
         if (valores.length === 1) lista.forEach((p) => { if (!(p[k] || "").trim()) p[k] = valores[0]; });
       }
+      lista.forEach(completarPais);
       const lugares = sugerirLugares(lista);
       const caixas = lista.map((p, i) => cartaoPax(p, i, lugares[i]));
       // Preenche todos, mesmo com erro em algum; no fim confirma os sem problema. "Ir para pagamento" é sempre você.

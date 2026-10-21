@@ -9,11 +9,13 @@ e/ou de texto solto, para preencher uma passagem aérea. Pode haver vários pass
 Responda SOMENTE com este JSON:
 {"passageiros": [{"nome": "", "sobrenome": "", "nascimento": "DD/MM/AAAA", "sexo": "Masculino|Feminino", "sexo_origem": "documento|nome|",
   "nacionalidade": "", "cpf": "", "passaporte": "", "passaporte_validade": "DD/MM/AAAA", "passaporte_pais": "",
-  "email": "", "telefone": ""}]}
+  "email": "", "telefone": "", "sobrenome_informado": false}]}
 
 Regras:
 - Um item por pessoa. Documento com NOMES/SOBRENOMES separados (passaporte: Given names / Surname): use como está.
   Nome completo corrido: nome = primeiro nome, sobrenome = o resto.
+- sobrenome_informado: true quando o documento ou o texto separa sobrenome e nome (passaporte "Surname"/"Given
+  names", "Sobrenome:"/"Nome:"); false quando o nome vem corrido numa linha só (RG, CNH, nome solto).
 - Passaporte: leia também a zona de leitura mecânica (as 2 linhas com <<<) e confira com o que está impresso.
 - Datas sempre DD/MM/AAAA. CPF só números (11 dígitos). Passaporte: número exatamente como no documento.
 - sexo: pelo documento (M/F, Masculino/Feminino) com sexo_origem "documento". Se o documento não disser, deduza

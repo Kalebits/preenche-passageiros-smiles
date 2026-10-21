@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Preenche Passageiros",
-  "version": "0.1",
+  "version": "0.2",
   "description": "Lê fotos de passaporte, RG e CNH (ou o texto que você colar) e preenche os dados dos passageiros no site da Smiles.",
   "permissions": ["storage"],
   "host_permissions": ["https://*.smiles.com.br/*", "https://generativelanguage.googleapis.com/*"],
