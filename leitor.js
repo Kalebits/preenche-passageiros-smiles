@@ -56,6 +56,24 @@
     return [...(resto ? [resto] : []), ...achados];
   }
   
+  // Um bloco (sem linha em branco no meio) pode ter várias pessoas, uma embaixo da outra: uma linha que começa com
+  // nome ("Bruno Lima", "Nome: Bruno Lima", "Bruno Lima, 111.444.777-35, ...") depois de uma pessoa que já tem nome e
+  // algum número abre a próxima. "Sobrenome:", "Nacionalidade:" etc. não abrem.
+  const ROTULO_NOME = /^\s*(?:primeiros?\s+)?nomes?(?:\s+completo)?\s*[:=-]/i;
+  function separarPessoas(bloco) {
+    const grupos = [];
+    let atual = null;
+    for (const linha of bloco.split("\n")) {
+      const comeco = linha.split(/[,;]/)[0].trim();
+      const ehNome = ROTULO_NOME.test(linha) || (/[A-Za-zÀ-ÿ]{2}/.test(comeco) && /^[A-Za-zÀ-ÿ' .-]+$/.test(comeco));
+      if (!atual || (ehNome && atual.temNome && atual.temNumero)) grupos.push(atual = { linhas: [], temNome: false, temNumero: false });
+      atual.linhas.push(linha);
+      atual.temNome ||= ehNome;
+      atual.temNumero ||= /\d/.test(linha);
+    }
+    return grupos.map((g) => g.linhas.join("\n"));
+  }
+
   function lerTextoLocal(texto) {
     const linhas = texto.trim().split(/\n/).map((l) => l.trim());
     // Cada linha com nome + documento é um passageiro; senão os blocos separados por linha em branco são.
@@ -63,7 +81,7 @@
     const pessoas = linhas.filter(Boolean).filter((l) => !ehContato(l));
     const porLinha = pessoas.length > 0 && pessoas.every((l) => /[A-Za-zÀ-ÿ]/.test(l) &&
       /\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\b[A-Za-z]{1,3}\s?\d{5,9}\b/.test(l)); // nome + CPF, data ou passaporte
-    const blocos = porLinha ? linhas.filter(Boolean) : texto.trim().split(/\n\s*\n/);
+    const blocos = porLinha ? linhas.filter(Boolean) : texto.trim().split(/\n\s*\n/).flatMap(separarPessoas);
     const contato = {};
     const lista = blocos.map((bloco) => {
       const p = {};
