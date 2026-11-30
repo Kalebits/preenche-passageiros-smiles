@@ -1,0 +1,110 @@
+// Leitor de texto dos passageiros (sem DOM e sem rede): usado pelo painel.js e pelos testes (testes/leitor.test.js).
+(() => {
+  // ---------- regras dos dados ----------
+  const semAcento = (s) => (s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
+  const digitos = (s) => (s || "").replace(/\D/g, "");
+  // CPF de verdade (dígitos verificadores): um celular de 11 dígitos quase nunca passa.
+  function cpfValido(d) {
+    if (!/^\d{11}$/.test(d) || /^(\d)\1+$/.test(d)) return false;
+    for (const t of [9, 10]) {
+      let soma = 0;
+      for (let i = 0; i < t; i++) soma += d[i] * (t + 1 - i);
+      if ((soma * 10) % 11 % 10 !== Number(d[t])) return false;
+    }
+    return true;
+  }
+  // 11 dígitos: CPF se for válido; inválido com cara de celular (DDD + 9) é telefone.
+  const ehCpf = (d) => d.length === 11 && (cpfValido(d) || !/^[1-9]{2}9/.test(d));
+  function telefone(s) {
+    let d = digitos(s);
+    if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
+    return d;
+  }
+  // Smiles: "Nome" = nomes + nomes do meio; "Último sobrenome" = só a última palavra do sobrenome.
+  function dividirNome(p) {
+    // Nome e sobrenome informados separados ("Nome: Joao Exemplo" / "Sobrenome: Teste Ficticio", ou editado no
+    // cartão): vão como vieram. Nome corrido: só a última palavra é o "Último sobrenome".
+    if (p.sobrenome_informado && p.nome && p.sobrenome) return { nome: semAcento(p.nome), ultimo: semAcento(p.sobrenome) };
+    const partes = `${p.nome} ${p.sobrenome}`.trim().split(/\s+/);
+    const ultimo = partes.length > 1 ? partes.pop() : "";
+    return { nome: semAcento(partes.join(" ")), ultimo: semAcento(ultimo) };
+  }
+  
+  // ---------- leitura local (sem Gemini) de texto simples ----------
+  // Um passageiro por bloco (linha em branco separa) ou por linha; partes separadas por vírgula, ";" ou quebra de
+  // linha: nome, CPF (11 números), nascimento (DD/MM/AAAA), passaporte, e-mail, telefone. Se faltar nome, documento
+  // ou nascimento em algum passageiro, devolve null e a leitura vai para o Gemini.
+  function sexoPeloNome(nome) {
+    const primeiro = (nome || "").split(/\s+/)[0].normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    return globalThis.NOMES_MASCULINOS?.has(primeiro) ? "Masculino" : globalThis.NOMES_FEMININOS?.has(primeiro) ? "Feminino" : "";
+  }
+  // Separa data e CPF de dentro de um pedaço ("Nome: 12/03/1985", "CPF 529.982.247-25"): cada valor vira um pedaço
+  // próprio e o rótulo que estava junto ("CPF", "Nascimento") some. Pedaço sem valor (um nome) fica como está.
+  function pedacos(parte) {
+    const achados = [];
+    let resto = parte
+      // "válido até 10/10/2030", "validade: ...", "vencimento ...": validade do passaporte, NUNCA o nascimento.
+      .replace(/(?:v[aá]lid[oa]s?|validade|vencimento|vence|venc\.?|expira\w*)\s*(?:at[eé]|em)?\s*[:=-]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/gi,
+        (m, d) => { achados.push("VALIDADE:" + d); return " "; })
+      // "Passaporte AB123456", "Passaporte nº CD654321": o número depois da palavra.
+      .replace(/(?:passaporte|passport)\.?\s*(?:n[ºo°.]*)?\s*[:=-]?\s*([A-Za-z]{1,3}\s?\d{5,9})(?![\dA-Za-z])/gi,
+        (m, n) => { achados.push("PASSAPORTE:" + n.replace(/\s/g, "").toUpperCase()); return " "; })
+      .replace(/(?<!\d)\d{1,2}[/.-]\d{1,2}[/.-]\d{4}(?!\d)/g, (m) => { achados.push(m); return " "; })
+      .replace(/(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}(?!\d)/g, (m) => { achados.push(m.replace(/\D/g, "")); return " "; });
+    if (achados.length) resto = resto.replace(/\b(data de nascimento|nascimento|nasc|cpf|documento|doc)\b\.?\s*[:=-]?/gi, " ");
+    resto = resto.replace(/\s*[:=-]\s*$/, "").replace(/\s+/g, " ").trim();
+    return [...(resto ? [resto] : []), ...achados];
+  }
+  
+  function lerTextoLocal(texto) {
+    const linhas = texto.trim().split(/\n/).map((l) => l.trim());
+    // Cada linha com nome + documento é um passageiro; senão os blocos separados por linha em branco são.
+    const ehContato = (l) => /@/.test(l) || (/^\D*(\d\D*){10,13}$/.test(l) && !/[A-Za-zÀ-ÿ]{4}/.test(l.replace(/^\s*[A-Za-zÀ-ÿ-]+\s*[:=-]?/, "")) && !/\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/.test(l));
+    const pessoas = linhas.filter(Boolean).filter((l) => !ehContato(l));
+    const porLinha = pessoas.length > 0 && pessoas.every((l) => /[A-Za-zÀ-ÿ]/.test(l) &&
+      /\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\b[A-Za-z]{1,3}\s?\d{5,9}\b/.test(l)); // nome + CPF, data ou passaporte
+    const blocos = porLinha ? linhas.filter(Boolean) : texto.trim().split(/\n\s*\n/);
+    const contato = {};
+    const lista = blocos.map((bloco) => {
+      const p = {};
+      for (const parte of bloco.split(/[\n,;]+/).flatMap(pedacos).map((x) => x.replace(/^\s*sobrenomes?\s*[:=-]\s*(.+)$/i, "SOBRENOME:$1")
+        .replace(/^\s*(?:primeiros?\s+)?nomes?(?:\s+completo)?\s*[:=-]\s*(.+)$/i, "NOME:$1")
+        .replace(/^\s*nacionalidade\s*[:=-]\s*(.+)$/i, "NACIONALIDADE:$1").replace(/^\s*pa[ií]s(?:\s+emissor)?\s*[:=-]\s*(.+)$/i, "PAIS:$1"))
+        .map((x) => /^(VALIDADE|PASSAPORTE|SOBRENOME|NOME|NACIONALIDADE|PAIS):/.test(x) ? x : x.replace(/^\s*[A-Za-zÀ-ÿ ]{2,20}\s*[:=-]\s*/, (m) => /cpf|nasc|tel|cel|fone|e-?mail|passaporte|nome/i.test(m) ? "" : m).trim()).filter(Boolean)) {
+        if (parte.startsWith("VALIDADE:")) { p.passaporte_validade = ((x) => x.replace(/[.-]/g, "/").replace(/^(\d)\//, "0$1/").replace(/\/(\d)\//, "/0$1/"))(parte.slice(9)); continue; }
+        if (parte.startsWith("PASSAPORTE:")) { p.passaporte = parte.slice(11); continue; }
+        if (parte.startsWith("SOBRENOME:")) { p.sobrenome = parte.slice(10).trim(); p.sobrenome_informado = true; continue; }
+        if (parte.startsWith("NACIONALIDADE:")) { p.nacionalidade = parte.slice(14).trim(); continue; }
+        if (parte.startsWith("PAIS:")) { p.passaporte_pais = parte.slice(5).trim(); continue; }
+        if (parte.startsWith("NOME:") && !p.nome) { p.nome = parte.slice(5).trim(); p.nome_rotulado = true; continue; }
+        const dig = parte.replace(/\D/g, "");
+        if (/@/.test(parte)) p.email = parte.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/)?.[0] || "";
+        else if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d{4}$/.test(parte)) p.nascimento ||= parte.replace(/[.-]/g, "/").replace(/^(\d)\//, "0$1/").replace(/\/(\d)\//, "/0$1/");
+        else if (!/[A-Za-zÀ-ÿ]/.test(parte) && ehCpf(dig) && !p.cpf) p.cpf = dig;
+        else if (!/[A-Za-zÀ-ÿ]/.test(parte) && dig.length >= 10 && dig.length <= 13) p.telefone = dig;
+        else if (/^[A-Za-z]{1,3}\d{5,8}$/.test(parte.replace(/\s/g, "")) && !/^\s*(RG|CNH|CI|SSP)/i.test(parte)) p.passaporte = parte.replace(/\s/g, "").toUpperCase();
+        else if (/[A-Za-zÀ-ÿ]{2}/.test(parte) && !p.nome) {
+          const [nome, ...resto] = parte.split(/\s+/);
+          Object.assign(p, { nome, sobrenome: resto.join(" ") });
+        }
+      }
+      // Bloco sem nome = só contato (e-mail/telefone de todos); ali um número de 11 dígitos é celular, não CPF.
+      if (!p.nome) { Object.assign(contato, { email: p.email || contato.email, telefone: p.telefone || p.cpf || contato.telefone }); return null; }
+      return p;
+    }).filter(Boolean);
+    if (!lista.length || lista.some((p) => !p.nome || !p.nascimento || !(p.cpf || p.passaporte))) return null;
+    const emails = [...new Set(lista.map((p) => p.email).filter(Boolean).concat(contato.email || []))];
+    const fones = [...new Set(lista.map((p) => p.telefone).filter(Boolean).concat(contato.telefone || []))];
+    return lista.map((p) => {
+      if (!p.sobrenome && p.nome_rotulado) {  // "Nome: Maria Silva Santos" sem "Sobrenome:": nome corrido
+        const [nome, ...resto] = p.nome.split(/\s+/);
+        Object.assign(p, { nome, sobrenome: resto.join(" ") });
+      }
+      const sexo = sexoPeloNome(p.nome);
+      return { cpf: "", passaporte: "", passaporte_validade: "", passaporte_pais: "", ...p, sexo, sexo_origem: sexo ? "nome" : "",
+        email: p.email || (emails.length === 1 ? emails[0] : ""), telefone: p.telefone || (fones.length === 1 ? fones[0] : "") };
+    });
+  }
+
+  globalThis.PP_LEITOR = { semAcento, digitos, cpfValido, ehCpf, telefone, dividirNome, sexoPeloNome, lerTextoLocal };
+})();
