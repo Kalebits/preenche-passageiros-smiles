@@ -26,7 +26,9 @@
     // cartão): vão como vieram. Nome corrido: só a última palavra é o "Último sobrenome".
     if (p.sobrenome_informado && p.nome && p.sobrenome) return { nome: semAcento(p.nome), ultimo: semAcento(p.sobrenome) };
     const partes = `${p.nome} ${p.sobrenome}`.trim().split(/\s+/);
-    const ultimo = partes.length > 1 ? partes.pop() : "";
+    let ultimo = partes.length > 1 ? partes.pop().replace(/\.$/, "") : "";
+    // "Junior", "Filho", "Neto"...: não são sobrenome sozinhos; vão junto do anterior ("SILVA JUNIOR").
+    if (partes.length > 1 && /^(junior|jr|filho|neto|sobrinho)$/i.test(semAcento(ultimo))) ultimo = `${partes.pop()} ${ultimo}`;
     return { nome: semAcento(partes.join(" ")), ultimo: semAcento(ultimo) };
   }
   

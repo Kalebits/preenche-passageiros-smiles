@@ -51,3 +51,11 @@ test("nome com hífen continua inteiro", () => {
   const r = ler("Ana-Clara Souza-Lima, 529.982.247-25, 12/03/1985");
   assert.deepEqual(dividirNome(r[0]), { nome: "ANA-CLARA", ultimo: "SOUZA-LIMA" });
 });
+
+test("Junior, Filho, Neto, Sobrinho e Jr. vão junto do último sobrenome", () => {
+  assert.deepEqual(dividirNome({ nome: "Maria", sobrenome: "da Silva Junior" }), { nome: "MARIA DA", ultimo: "SILVA JUNIOR" });
+  assert.deepEqual(dividirNome({ nome: "João", sobrenome: "Pereira Filho" }), { nome: "JOAO", ultimo: "PEREIRA FILHO" });
+  assert.deepEqual(dividirNome({ nome: "Pedro", sobrenome: "Alves Neto" }), { nome: "PEDRO", ultimo: "ALVES NETO" });
+  assert.deepEqual(dividirNome({ nome: "Caio", sobrenome: "Rocha Jr." }), { nome: "CAIO", ultimo: "ROCHA JR" });
+  assert.deepEqual(dividirNome({ nome: "Luiz", sobrenome: "Sobrinho" }), { nome: "LUIZ", ultimo: "SOBRINHO" }); // só um sobrenome: fica
+});
