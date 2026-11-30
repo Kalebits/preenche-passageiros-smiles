@@ -32,3 +32,22 @@ test("Nome: e Sobrenome: em linhas seguidas continuam a mesma pessoa", () => {
   const r = ler("Nome: Joao Exemplo\nSobrenome: Teste Ficticio\n05/06/1970\nPassaporte AB123456\nNome: Carla Dias\n07/08/1992\n529.982.247-25");
   assert.deepEqual(r.map(dividirNome), [{ nome: "JOAO EXEMPLO", ultimo: "TESTE FICTICIO" }, { nome: "CARLA", ultimo: "DIAS" }]);
 });
+
+test("numeração e traço entre os dados não entram no nome", () => {
+  const r = ler("1) Ana Paula Souza - 529.982.247-25 - 12/03/1985\n2. Bruno Lima - 111.444.777-35 - 01/01/1990\n3 - Carla Dias – 07/08/1992 – 390.533.447-05");
+  assert.deepEqual(r.map(dividirNome), [{ nome: "ANA PAULA", ultimo: "SOUZA" }, { nome: "BRUNO", ultimo: "LIMA" }, { nome: "CARLA", ultimo: "DIAS" }]);
+  assert.equal(r[2].cpf, "39053344705");
+});
+
+test("cabeçalho 'Passageiro 1' não vira nome e separa as pessoas", () => {
+  const r = ler("Passageiro 1\nAna Paula Souza\n12/03/1985\nCPF 52998224725\nPassageiro 2:\nBruno Lima\n01/01/1990\nCPF 11144477735");
+  assert.deepEqual(r.map(resumo), [
+    { nome: "ANA PAULA", ultimo: "SOUZA", nascimento: "12/03/1985", cpf: "52998224725" },
+    { nome: "BRUNO", ultimo: "LIMA", nascimento: "01/01/1990", cpf: "11144477735" },
+  ]);
+});
+
+test("nome com hífen continua inteiro", () => {
+  const r = ler("Ana-Clara Souza-Lima, 529.982.247-25, 12/03/1985");
+  assert.deepEqual(dividirNome(r[0]), { nome: "ANA-CLARA", ultimo: "SOUZA-LIMA" });
+});

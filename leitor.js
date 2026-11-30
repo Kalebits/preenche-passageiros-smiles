@@ -74,7 +74,18 @@
     return grupos.map((g) => g.linhas.join("\n"));
   }
 
+  // Antes de ler: tira numeração ("1)", "2.", "3 -") e cabeçalhos ("Passageiro 1", "Adulto 2:"), que viram linha em
+  // branco e separam as pessoas; " - ", " – " e " | " entre os dados valem como vírgula ("Ana Souza - CPF - data").
+  function limpar(texto) {
+    return texto.split("\n").map((l) => l
+      .replace(/^\s*(?:passageir[oa]s?|pax|viajantes?|adult[oa]s?|crian[cç]as?|beb[eê]s?)\s*(?:n[ºo°.]*\s*)?\d{0,2}\s*[:.)\-–]?\s*/i, (m, i, s) => /\d|:/.test(m) || !s.slice(m.length).trim() ? "" : m)
+      .replace(/^\s*\d{1,2}\s*(?:[)ºª°]|[.\-–](?=\s))\s*/, "")
+      .replace(/\s+[-–|]\s+/g, ", ")
+      .trim()).join("\n");
+  }
+
   function lerTextoLocal(texto) {
+    texto = limpar(texto);
     const linhas = texto.trim().split(/\n/).map((l) => l.trim());
     // Cada linha com nome + documento é um passageiro; senão os blocos separados por linha em branco são.
     const ehContato = (l) => /@/.test(l) || (/^\D*(\d\D*){10,13}$/.test(l) && !/[A-Za-zÀ-ÿ]{4}/.test(l.replace(/^\s*[A-Za-zÀ-ÿ-]+\s*[:=-]?/, "")) && !/\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/.test(l));
