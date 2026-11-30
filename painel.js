@@ -23,7 +23,7 @@
   }
 
   // ---------- regras dos dados e leitura do texto: leitor.js ----------
-  const { semAcento, digitos, telefone, dividirNome, lerTextoLocal } = globalThis.PP_LEITOR;
+  const { semAcento, digitos, telefone, dividirNome, lerTextoLocal, problemasDoTexto } = globalThis.PP_LEITOR;
 
   // ---------- preencher a página ----------
   const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -352,13 +352,23 @@
     return caixa;
   }
 
-  $(".ler").onclick = async (ev) => {
-    const botao = ev.currentTarget, saida = $(".saida");
+  $(".ler").onclick = (ev) => lerDados(ev.currentTarget, false);
+  async function lerDados(botao, comGemini) {
+    const saida = $(".saida");
     if (!fotos.length && !$("textarea").value.trim()) return saida.replaceChildren(aviso("erro", "Cole uma foto ou escreva os dados."));
+    // Só texto: lê aqui mesmo. Se faltar algo, mostra o quê; o texto só vai ao Google se a pessoa clicar para isso.
+    const local = !fotos.length ? lerTextoLocal($("textarea").value) : null;
+    if (!fotos.length && !local && !comGemini) {
+      const gemini = document.createElement("button");
+      gemini.className = "acao leve";
+      gemini.textContent = "Ler com o Gemini (manda o texto para o Google)";
+      gemini.onclick = () => lerDados(gemini, true);
+      return saida.replaceChildren(aviso("erro", `Não consegui ler tudo aqui. Corrija o texto e clique em "Ler dados" de novo: ` +
+        problemasDoTexto($("textarea").value).join(" · ")), gemini);
+    }
+    const rotulo = botao.textContent;
     botao.disabled = true; botao.textContent = "Lendo… (até 20 s)";
     try {
-      // Só texto simples (nome, CPF, nascimento…): lê aqui mesmo, sem mandar nada ao Google.
-      const local = !fotos.length ? lerTextoLocal($("textarea").value) : null;
       const r = local ? { passageiros: local }
         : await chrome.runtime.sendMessage({ tipo: "ler", texto: $("textarea").value, imagens: fotos });
       if (r?.erro) throw new Error(r.erro);
@@ -423,7 +433,7 @@
     } catch (e) {
       saida.replaceChildren(aviso("erro", e.message));
     } finally {
-      botao.disabled = false; botao.textContent = "Ler dados";
+      botao.disabled = false; botao.textContent = rotulo;
     }
-  };
+  }
 })();

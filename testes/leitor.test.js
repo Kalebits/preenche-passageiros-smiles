@@ -59,3 +59,14 @@ test("Junior, Filho, Neto, Sobrinho e Jr. vão junto do último sobrenome", () =
   assert.deepEqual(dividirNome({ nome: "Caio", sobrenome: "Rocha Jr." }), { nome: "CAIO", ultimo: "ROCHA JR" });
   assert.deepEqual(dividirNome({ nome: "Luiz", sobrenome: "Sobrinho" }), { nome: "LUIZ", ultimo: "SOBRINHO" }); // só um sobrenome: fica
 });
+
+test("texto que não dá para ler aqui explica o que faltou (e não vai para o Gemini sozinho)", () => {
+  const { problemasDoTexto } = globalThis.PP_LEITOR;
+  assert.equal(ler("Ana Souza, 529.982.247-25, 12/03/85"), null);
+  assert.deepEqual(problemasDoTexto("Ana Souza, 529.982.247-25, 12/03/85"), ["Passageiro 1 (ANA SOUZA): falta a data de nascimento (DD/MM/AAAA, ano com 4 números)"]);
+  assert.deepEqual(problemasDoTexto("Ana Souza, 529.982.247-26, 12/03/1985\nBruno Lima, 111.444.777-35, 01/01/1990"),
+    ["Passageiro 1 (ANA SOUZA): o CPF não confere (algum número trocado?)"]);
+  assert.deepEqual(problemasDoTexto("Bruno Lima, 01/01/1990"), ["Passageiro 1 (BRUNO LIMA): falta o documento (CPF ou passaporte)"]);
+  assert.deepEqual(problemasDoTexto(""), ["Não achei nenhum passageiro no texto"]);
+  assert.deepEqual(problemasDoTexto("Bruno Lima, 111.444.777-35, 01/01/1990"), []);
+});

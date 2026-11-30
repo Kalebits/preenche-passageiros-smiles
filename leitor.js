@@ -86,8 +86,9 @@
       .trim()).join("\n");
   }
 
-  function lerTextoLocal(texto) {
-    texto = limpar(texto);
+  // Lê o texto e diz o que faltou em cada passageiro (problemas vazio = deu para ler tudo aqui).
+  function analisar(texto) {
+    texto = limpar(texto || "");
     const linhas = texto.trim().split(/\n/).map((l) => l.trim());
     // Cada linha com nome + documento é um passageiro; senão os blocos separados por linha em branco são.
     const ehContato = (l) => /@/.test(l) || (/^\D*(\d\D*){10,13}$/.test(l) && !/[A-Za-zÀ-ÿ]{4}/.test(l.replace(/^\s*[A-Za-zÀ-ÿ-]+\s*[:=-]?/, "")) && !/\d{1,2}[/.-]\d{1,2}[/.-]\d{4}/.test(l));
@@ -109,6 +110,7 @@
         if (parte.startsWith("PAIS:")) { p.passaporte_pais = parte.slice(5).trim(); continue; }
         if (parte.startsWith("NOME:") && !p.nome) { p.nome = parte.slice(5).trim(); p.nome_rotulado = true; continue; }
         const dig = parte.replace(/\D/g, "");
+        if (!/[A-Za-zÀ-ÿ]/.test(parte) && dig.length === 11 && !cpfValido(dig)) p.cpf_duvidoso = true; // CPF com número trocado? (ou celular)
         if (/@/.test(parte)) p.email = parte.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/)?.[0] || "";
         else if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d{4}$/.test(parte)) p.nascimento ||= parte.replace(/[.-]/g, "/").replace(/^(\d)\//, "0$1/").replace(/\/(\d)\//, "/0$1/");
         else if (!/[A-Za-zÀ-ÿ]/.test(parte) && ehCpf(dig) && !p.cpf) p.cpf = dig;
@@ -123,10 +125,17 @@
       if (!p.nome) { Object.assign(contato, { email: p.email || contato.email, telefone: p.telefone || p.cpf || contato.telefone }); return null; }
       return p;
     }).filter(Boolean);
-    if (!lista.length || lista.some((p) => !p.nome || !p.nascimento || !(p.cpf || p.passaporte))) return null;
+    if (!lista.length) return { lista: [], problemas: ["Não achei nenhum passageiro no texto"] };
+    const problemas = lista.flatMap((p, i) => {
+      const quem = `Passageiro ${i + 1} (${semAcento(`${p.nome} ${p.sobrenome || ""}`)})`;
+      return [
+        !p.nascimento && `${quem}: falta a data de nascimento (DD/MM/AAAA, ano com 4 números)`,
+        !(p.cpf || p.passaporte) && (p.cpf_duvidoso ? `${quem}: o CPF não confere (algum número trocado?)` : `${quem}: falta o documento (CPF ou passaporte)`),
+      ].filter(Boolean);
+    });
     const emails = [...new Set(lista.map((p) => p.email).filter(Boolean).concat(contato.email || []))];
     const fones = [...new Set(lista.map((p) => p.telefone).filter(Boolean).concat(contato.telefone || []))];
-    return lista.map((p) => {
+    return { problemas, lista: lista.map(({ cpf_duvidoso, ...p }) => {
       if (!p.sobrenome && p.nome_rotulado) {  // "Nome: Maria Silva Santos" sem "Sobrenome:": nome corrido
         const [nome, ...resto] = p.nome.split(/\s+/);
         Object.assign(p, { nome, sobrenome: resto.join(" ") });
@@ -134,8 +143,11 @@
       const sexo = sexoPeloNome(p.nome);
       return { cpf: "", passaporte: "", passaporte_validade: "", passaporte_pais: "", ...p, sexo, sexo_origem: sexo ? "nome" : "",
         email: p.email || (emails.length === 1 ? emails[0] : ""), telefone: p.telefone || (fones.length === 1 ? fones[0] : "") };
-    });
+    }) };
   }
+  // Passageiros, ou null se faltou algo (aí o painel mostra problemasDoTexto; o Gemini só vai se a pessoa pedir).
+  const lerTextoLocal = (texto) => { const r = analisar(texto); return r.problemas.length ? null : r.lista; };
+  const problemasDoTexto = (texto) => analisar(texto).problemas;
 
-  globalThis.PP_LEITOR = { semAcento, digitos, cpfValido, ehCpf, telefone, dividirNome, sexoPeloNome, lerTextoLocal };
+  globalThis.PP_LEITOR = { semAcento, digitos, cpfValido, ehCpf, telefone, dividirNome, sexoPeloNome, lerTextoLocal, problemasDoTexto };
 })();
