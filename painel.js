@@ -27,11 +27,13 @@
 
   // ---------- preencher a página ----------
   const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  const cartoes = () => [...document.querySelectorAll('[id="text-input-personalData.firstName"]')].map((campo) => {
+  const ID = (id) => `[id="${id}"]`;
+  const cartoes = () => [...document.querySelectorAll(ID("text-input-personalData.firstName"))].map((campo) => {
     let c = campo;
     while (c && !/^\s*Informar viajante\s*\d/i.test(c.innerText || "")) c = c.parentElement;
     return c;
   }).filter(Boolean);
+  const norm = (x) => (x || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
   // O site é React: valor pelo setter nativo + eventos, senão ele ignora.
   function escrever(campo, valor) {
@@ -42,24 +44,41 @@
     campo.dispatchEvent(new Event("change", { bubbles: true }));
     campo.blur();
   }
-
-  async function escolher(cartao, id, texto) {
-    const campo = cartao.querySelector(`[id="${id}"]`);
-    if (!campo) return false;
-    campo.click();
-    await esperar(250);
-    const lista = campo.parentElement.parentElement.querySelector("ul");
-    const norm = (x) => (x || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-    const item = [...(lista?.querySelectorAll("li") || [])].find((li) => norm(li.innerText) === norm(texto));
-    if (!item) return false;
-    (item.querySelector("button") || item).click(); // a opção é um botão dentro do <li>
-    await esperar(250);
-    return norm(campo.value) === norm(texto);
+  // Clique "de gente": algumas listas reagem ao mousedown, outras ao click.
+  function clicar(el) {
+    for (const tipo of ["mousedown", "mouseup"]) el.dispatchEvent(new MouseEvent(tipo, { bubbles: true, cancelable: true, view: window }));
+    el.click();
   }
 
-  // Cartão fechado (~120 px, os campos ficam escondidos dentro): clica no título "Informar viajante N" (h5).
+  // Escolhe uma opção numa lista da Smiles (Tipo de documento, Gênero, País emissor). Até 3 tentativas; depois de
+  // clicar, procura o campo DE NOVO no cartão (o React pode trocar o campo por outro ao escolher: a referência antiga
+  // fica vazia, e era isso que fazia o "Tipo de documento" parecer não escolhido). Devolve { ok, motivo }.
+  async function escolher(cartao, id, texto) {
+    let motivo = "campo não achado";
+    for (let tentativa = 1; tentativa <= 3; tentativa++) {
+      const campo = cartao.querySelector(ID(id));
+      if (!campo) break;
+      if (norm(campo.value) === norm(texto)) return { ok: true };
+      clicar(campo);
+      await esperar(250 * tentativa);
+      const lista = (campo.closest(".dropdown") || campo.parentElement.parentElement).querySelector("ul");
+      const itens = [...(lista?.querySelectorAll("li") || [])];
+      const parecidos = itens.filter((li) => norm(li.innerText).includes(norm(texto)));
+      const item = itens.find((li) => norm(li.innerText) === norm(texto)) || (parecidos.length === 1 ? parecidos[0] : null);
+      if (!item) { motivo = `opção não está na lista (${itens.length} opções)`; continue; }
+      clicar(item.querySelector("button") || item);
+      await esperar(250 * tentativa);
+      const agora = cartao.querySelector(ID(id));
+      if (norm(agora?.value) === norm(item.innerText)) return { ok: true, tentativa };
+      motivo = `cliquei na opção, mas o campo ficou ${agora?.value ? "com outro valor" : "vazio"}`;
+    }
+    return { ok: false, motivo };
+  }
+
+  // Cartão fechado: clica no título "Informar viajante N". Aberto = classe "open" (página real), senão pela altura.
+  const aberto = (cartao) => cartao.classList.contains("accordion-item") ? cartao.classList.contains("open") : cartao.getBoundingClientRect().height > 250;
   async function expandir(cartao) {
-    if (cartao.getBoundingClientRect().height > 250) return;
+    if (aberto(cartao)) return;
     const titulo = [...cartao.querySelectorAll("h5, h4, h3")].find((el) => /^\s*Informar viajante\s*\d+\s*$/i.test(el.innerText));
     titulo?.click();
     await esperar(700);
@@ -67,36 +86,41 @@
 
   // "Pessoa adulta a partir de 12 anos" / "Criança…" / "Bebê até 23 meses": o tipo do lugar.
   const tipoDoCartao = (c) => {
-    const topo = (c.innerText || "").slice(0, 150); // "Informar viajante N" + o tipo logo abaixo
-    return /beb/i.test(topo) ? "Bebê" : /crian/i.test(topo) ? "Criança" : "Adulto";
+    const tipo = (c.querySelector(".passenger-description")?.innerText || (c.innerText || "").slice(0, 150));
+    return /beb/i.test(tipo) ? "Bebê" : /crian/i.test(tipo) ? "Criança" : "Adulto";
   };
-  function tipoPelaIdade(nascimento) {
-    const [d, m, a] = (nascimento || "").split("/").map(Number);
-    if (!a) return "";
-    const hoje = new Date(), anos = hoje.getFullYear() - a - ((hoje.getMonth() + 1 < m || (hoje.getMonth() + 1 === m && hoje.getDate() < d)) ? 1 : 0);
-    return anos < 2 ? "Bebê" : anos < 12 ? "Criança" : "Adulto";
+  const data = (s) => { const [d, m, a] = (s || "").split("/").map(Number); return a ? new Date(a < 100 ? 2000 + a : a, m - 1, d) : null; };
+  // A Smiles manda considerar a idade "ao fim da viagem": a data do último voo do resumo ("Ter, 16/02/27").
+  // Sem resumo na página, vale hoje.
+  function dataDaViagem() {
+    const datas = [...document.querySelectorAll(".flight-date")].map((e) => (e.innerText.match(/\d{1,2}\/\d{1,2}\/\d{2,4}/) || [])[0]).map(data).filter(Boolean);
+    return datas.length ? new Date(Math.max(...datas)) : new Date();
+  }
+  function tipoPelaIdade(nascimento, ref = dataDaViagem()) {
+    const n = data(nascimento);
+    if (!n) return "";
+    const meses = (ref.getFullYear() - n.getFullYear()) * 12 + ref.getMonth() - n.getMonth() - (ref.getDate() < n.getDate() ? 1 : 0);
+    return meses < 24 ? "Bebê" : meses < 144 ? "Criança" : "Adulto";
   }
 
-  // Erros que o site mostra dentro do cartão (ex.: "Bebês devem ter até 1 ano e 11 meses…").
-  const errosDoSite = (cartao) => [...cartao.querySelectorAll("[class*=error i], [role=alert]")]
+  // Erros que o site mostra embaixo de cada campo (".input-error") ou em alerta. A caixinha do WhatsApp tem a classe
+  // "without-error" e por isso era contada como erro antes.
+  const errosDoSite = (cartao) => [...cartao.querySelectorAll(".input-error, [role=alert]")]
     .map((e) => e.innerText.replace(/error_outline/g, "").replace(/\s+/g, " ").trim())
     .filter((t) => t && !/viajantes favoritos|notificações pelo WhatsApp/i.test(t));
 
   // Tela internacional: não tem "Tipo de documento"; tem Passaporte, Vencimento e País emissor.
-  const telaInternacional = () => !!document.querySelector('[id="text-input-personalData.passportNumber"]');
-  function vencido(data) {
-    const [d, m, a] = (data || "").split("/").map(Number);
-    return a ? new Date(a, m - 1, d) < new Date() : false;
-  }
+  const telaInternacional = () => !document.querySelector(ID("dropdown-input-personalData.documentTypeBpeta")) &&
+    !!document.querySelector(`${ID("date-input-personalData.passportExpirationDate")}, ${ID("dropdown-input-personalData.passportIssuingCountry")}, ${ID("text-input-personalData.passportNumber")}`);
+  const vencidoNaViagem = (validade) => { const v = data(validade); return v ? v < dataDaViagem() : false; };
 
   // Documento pelo que veio: CPF -> "Outro Documento Oficial" com o CPF; passaporte -> "Passaporte".
   // Internacional: sempre passaporte (obrigatório). Nacional com os dois: CPF.
+  const numeroPassaporte = (p) => (p.passaporte || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   function documento(p, internacional) {
-    const passaporte = (p.passaporte || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
     const cpf = digitos(p.cpf);
-    if (internacional) return ["Passaporte", passaporte];
-    if (cpf.length === 11) return ["Outro Documento Oficial", cpf];
-    return ["Passaporte", passaporte];
+    if (!internacional && cpf.length === 11) return ["Outro Documento Oficial", cpf];
+    return ["Passaporte", numeroPassaporte(p)];
   }
 
   // Confirmar ("Concluir e continuar") faz a Smiles renumerar os cartões que faltam: por isso o cartão vem como
@@ -116,46 +140,47 @@
 
   async function preencher(cartao, n, p, internacional, { confirmar = true } = {}) {
     if (!cartao) throw new Error(`Não achei o cartão "Informar viajante ${n}" nesta página.`);
+    anotar(`  viajante ${n} (${tipoDoCartao(cartao)}): cartão ${aberto(cartao) ? "aberto" : "fechado"}`);
     await expandir(cartao);
     const falhas = [];
-    const campo = (id) => cartao.querySelector(`[id="${id}"]`);
+    const campo = (id) => cartao.querySelector(ID(id));
     const por = (id, valor, nome) => {
       const c = campo(id);
       anotar(`    ${nome}: ${!valor ? "sem dado" : c ? "preenchido" : "CAMPO NÃO ACHADO na página"}`);
       if (!valor) return falhas.push(`${nome} (sem dado)`);
       c ? escrever(c, valor) : falhas.push(`${nome} (campo não achado)`);
     };
-    anotar(`  viajante ${n} (${tipoDoCartao(cartao)}): cartão ${cartao.getBoundingClientRect().height > 250 ? "aberto" : "fechado"}`);
+    const lista = async (id, valor, nome) => {
+      const r = await escolher(cartao, id, valor);
+      anotar(`    ${nome}: ${r.ok ? `escolhido${r.tentativa > 1 ? ` (na tentativa ${r.tentativa})` : ""}` : `NÃO ESCOLHIDO: ${r.motivo}`}`);
+      if (!r.ok) falhas.push(`${nome} (${r.motivo})`);
+    };
     const { nome, ultimo } = dividirNome(p);
+    // A Smiles corta em 24 letras sem avisar: melhor parar e a pessoa abreviar.
+    for (const [v, rotulo] of [[nome, "Nome"], [ultimo, "Último sobrenome"]]) {
+      if (v.length > 24) { falhas.push(`${rotulo} com mais de 24 letras: abrevie`); anotar(`    ${rotulo}: MAIS DE 24 LETRAS`); }
+    }
     por("text-input-personalData.firstName", nome, "Nome");
     por("text-input-personalData.lastName", ultimo, "Último sobrenome");
-    if (digitos(p.cpf).length === 11) por("text-input-personalData.federalId", digitos(p.cpf), "CPF");
-    if (campo("text-input-personalData.passportNumber")) {
-      // Internacional: passaporte, vencimento e país emissor (lista em português, ex.: "Brasil", "Estados Unidos").
-      por("text-input-personalData.passportNumber", (p.passaporte || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase(), "Passaporte");
+    if (digitos(p.cpf).length === 11 && campo("text-input-personalData.federalId")) por("text-input-personalData.federalId", digitos(p.cpf), "CPF");
+    if (!campo("dropdown-input-personalData.documentTypeBpeta")) {
+      // Internacional: o número vai no campo "Passaporte" (hoje é o documentNumberBpeta; antes era passportNumber),
+      // mais vencimento e país emissor (lista em português, ex.: "Brasil", "Estados Unidos").
+      const idNumero = campo("text-input-personalData.passportNumber") ? "text-input-personalData.passportNumber" : "text-input-personalData.documentNumberBpeta";
+      por(idNumero, numeroPassaporte(p), "Passaporte");
       por("date-input-personalData.passportExpirationDate", p.passaporte_validade, "Vencimento do passaporte");
-      if (vencido(p.passaporte_validade)) falhas.push("Passaporte VENCIDO");
+      if (vencidoNaViagem(p.passaporte_validade)) falhas.push("Passaporte VENCIDO na data da viagem");
       if (!p.passaporte_pais) { falhas.push("País emissor (sem dado)"); anotar("    País emissor: sem dado"); }
-      else {
-        const paisOk = await escolher(cartao, "dropdown-input-personalData.passportIssuingCountry", p.passaporte_pais);
-        anotar(`    País emissor: "${p.passaporte_pais}" ${paisOk ? "escolhido" : "NÃO ACHADO na lista"}`);
-        if (!paisOk) falhas.push(`País emissor ("${p.passaporte_pais}" não está na lista)`);
-      }
+      else await lista("dropdown-input-personalData.passportIssuingCountry", p.passaporte_pais, "País emissor");
     } else {
       const [tipo, numero] = documento(p, internacional);
-      const tipoOk = await escolher(cartao, "dropdown-input-personalData.documentTypeBpeta", tipo);
-      anotar(`    Tipo de documento: "${tipo}" ${tipoOk ? "escolhido" : "NÃO ESCOLHIDO (opção não achada)"}`);
-      if (!tipoOk) falhas.push("Tipo de documento");
+      await lista("dropdown-input-personalData.documentTypeBpeta", tipo, `Tipo de documento "${tipo}"`);
       await esperar(200);
       por("text-input-personalData.documentNumberBpeta", numero, "Número do documento");
     }
     por("date-input-personalData.birthDate", p.nascimento, "Data de nascimento");
     if (!p.sexo) { falhas.push("Gênero (não sei pelo nome: escolha)"); anotar("    Gênero: sem dado"); }
-    else {
-      const generoOk = await escolher(cartao, "dropdown-input-personalData.gender", p.sexo);
-      anotar(`    Gênero: "${p.sexo}" (${p.sexo_origem || "digitado"}) ${generoOk ? "escolhido" : "NÃO ESCOLHIDO"}`);
-      if (!generoOk) falhas.push("Gênero");
-    }
+    else await lista("dropdown-input-personalData.gender", p.sexo, `Gênero (${p.sexo_origem || "digitado"})`);
     por("text-input-contact.email", (p.email || "").trim(), "E-mail (obrigatório)");
     por("phone-input-contact.phone", telefone(p.telefone), "Telefone (obrigatório)");
     await esperar(500);
