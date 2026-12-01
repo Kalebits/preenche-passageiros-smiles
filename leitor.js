@@ -81,6 +81,18 @@
   }
   const ehNacionalidade = (texto) => !!paisDaNacionalidade(texto);
 
+  // Forma do texto, para o registro de erro: cada letra vira "A"/"a" e cada número "9", menos os rótulos e as
+  // nacionalidades ("Val.", "Nasc.", "CPF:", "Brasileiro"), que é o que importa para repetir o erro. Sem nome,
+  // documento nem contato. "Ana Souza, 529.982.247-25" -> "Aaa Aaaaa, 999.999.999-99".
+  const ROTULOS = new Set(("nome nomes sobrenome sobrenomes completo primeiro primeiros cpf rg cnh doc documento passaporte passport " +
+    "n no val valido valida validade venc vence vencimento expira em ate nasc nascimento data de da do tel telefone cel celular fone " +
+    "whats whatsapp contato email mail e nacionalidade pais emissor passageiro passageira passageiros pax adulto adulta adultos " +
+    "crianca criancas bebe bebes junior jr filho neto sobrinho sexo genero masculino feminino m f").split(" "));
+  const formaDoTexto = (texto) => (texto || "")
+    .replace(/[A-Za-zÀ-ÿ]+/g, (w) => ROTULOS.has(semAcento(w).toLowerCase()) || ehNacionalidade(w) ? w
+      : w.replace(/[A-ZÀ-Þ]/g, "A").replace(/[a-zß-ÿ]/g, "a"))
+    .replace(/\d/g, "9");
+
   // Um bloco (sem linha em branco no meio) pode ter várias pessoas, uma embaixo da outra: uma linha que começa com
   // nome ("Bruno Lima", "Nome: Bruno Lima", "Bruno Lima, 111.444.777-35, ...") depois de uma pessoa que já tem nome e
   // algum número abre a próxima. "Sobrenome:", "Nacionalidade:" etc. não abrem.
@@ -185,5 +197,5 @@
   const lerTextoLocal = (texto) => { const r = analisar(texto); return r.problemas.length ? null : r.lista; };
   const problemasDoTexto = (texto) => analisar(texto).problemas;
 
-  globalThis.PP_LEITOR = { semAcento, digitos, cpfValido, ehCpf, telefone, dividirNome, sexoPeloNome, lerTextoLocal, problemasDoTexto, paisDaNacionalidade };
+  globalThis.PP_LEITOR = { semAcento, digitos, cpfValido, ehCpf, telefone, dividirNome, sexoPeloNome, lerTextoLocal, problemasDoTexto, paisDaNacionalidade, formaDoTexto };
 })();

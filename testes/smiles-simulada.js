@@ -133,14 +133,14 @@ function abrir(opcoes, { renderizaDeNovo, armazenamento = {}, ia = async () => (
   w.HTMLElement.prototype.scrollIntoView = () => {};
   const tempo = w.setTimeout.bind(w);
   w.setTimeout = (f, ms = 0, ...a) => tempo(f, Math.min(ms, 5), ...a); // esperas da extensão bem mais curtas no teste
-  w.URL.createObjectURL = () => "blob:teste"; w.URL.revokeObjectURL = () => {};
+  w.URL.createObjectURL = (b) => { w.ultimoArquivo = b; return "blob:teste"; }; w.URL.revokeObjectURL = () => {};
   const guardado = compartilhado || { local: { ...armazenamento }, session: {} };
   const area = (k) => ({ get: async (ch) => (typeof ch === "string" ? { [ch]: guardado[k][ch] } : { ...guardado[k] }), set: async (o) => Object.assign(guardado[k], o), remove: async (ch) => { [].concat(ch).forEach((c) => delete guardado[k][c]); } });
   w.chrome = { runtime: { getManifest: () => ({ version: "teste" }), sendMessage: async (m) => m.tipo === "ler" ? ia(m)
     : m.tipo === "padrao" ? { email: guardado.local.email_padrao || "", telefone: guardado.local.telefone_padrao || "" } : { ok: true } }, storage: { local: area("local"), session: area("session"), onChanged: { addListener() {} } } };
   w.registros = [];
   const clicar = w.HTMLAnchorElement.prototype.click;
-  w.HTMLAnchorElement.prototype.click = function () { if (this.download) w.registros.push(this.download); else clicar.call(this); };
+  w.HTMLAnchorElement.prototype.click = function () { if (this.download) w.registros.push({ nome: this.download, arquivo: w.ultimoArquivo }); else clicar.call(this); };
   imitarSmiles(w, { renderizaDeNovo });
   imitarBusca(w);
   for (const f of ["nomes.js", "paises.js", "leitor.js", "painel.js"]) w.eval(fs.readFileSync(path.join(RAIZ, f), "utf8"));

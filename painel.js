@@ -11,10 +11,22 @@
   const anotar = (texto) => diario?.push(`${new Date().toLocaleTimeString("pt-BR")}  ${texto}`);
   const tem = (v) => (v ? "preenchido" : "sem dado");
 
+  // Começa um registro (em toda leitura que falha, erro da IA e preenchimento): versão, página, navegador e a FORMA do
+  // texto colado (letras viram A/a e números 9; só os rótulos ficam), para repetir o erro sem nenhum dado real.
+  function comecarRegistro(evento) {
+    diario = [];
+    anotar(`Preenche Passageiros v${chrome.runtime.getManifest().version} | ${new Date().toLocaleDateString("pt-BR")} | ${evento}`);
+    anotar(`Página: ${location.pathname} | Navegador: ${navigator.userAgent}`);
+    const texto = (sombra.querySelector("textarea")?.value || "").trim();
+    if (texto) diario.push("Forma do texto colado (letras = A/a, números = 9; só os rótulos ficam):", ...formaDoTexto(texto).split("\n").map((l) => `  | ${l}`));
+  }
+  function fecharRegistro() { const nome = baixarRegistro(); diario = null; return nome; }
+  const notaRegistro = (nome) => aviso("nota", `Registro salvo em Downloads: ${nome}. Se algo deu errado, mande esse arquivo (não tem dados pessoais).`);
+
   function baixarRegistro() {
     const agora = new Date();
     const dois = (n) => String(n).padStart(2, "0"); // horário local no nome
-    const nome = `preenche-passageiros-registro-${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}-${dois(agora.getHours())}${dois(agora.getMinutes())}.txt`;
+    const nome = `preenche-passageiros-registro-${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}-${dois(agora.getHours())}${dois(agora.getMinutes())}${dois(agora.getSeconds())}.txt`;
     const url = URL.createObjectURL(new Blob([diario.join("\n") + "\n"], { type: "text/plain;charset=utf-8" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: nome });
     document.body.append(a); a.click(); a.remove();
@@ -23,7 +35,7 @@
   }
 
   // ---------- regras dos dados e leitura do texto: leitor.js ----------
-  const { semAcento, digitos, telefone, dividirNome, lerTextoLocal, problemasDoTexto, paisDaNacionalidade } = globalThis.PP_LEITOR;
+  const { semAcento, digitos, telefone, dividirNome, lerTextoLocal, problemasDoTexto, paisDaNacionalidade, formaDoTexto } = globalThis.PP_LEITOR;
 
   // ---------- preencher a página ----------
   const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -363,7 +375,11 @@
       }
     };
     // Sozinho, só preenche: confirmar aqui faria a Smiles renumerar os outros viajantes e as escolhas de lugar errariam.
-    caixa.querySelector("button").onclick = () => caixa.executar({ confirmar: false });
+    caixa.querySelector("button").onclick = async () => {
+      comecarRegistro("Preencher (um passageiro)");
+      await caixa.executar({ confirmar: false });
+      caixa.querySelector(".res").append(notaRegistro(fecharRegistro()));
+    };
     return caixa;
   }
 
@@ -437,8 +453,11 @@
       botaoIA.className = "acao leve";
       botaoIA.textContent = "Ler com IA (manda o texto para a IA escolhida nas opções, com a sua chave)";
       botaoIA.onclick = () => lerDados(botaoIA, true);
+      comecarRegistro("Leitura no navegador não conseguiu ler tudo");
+      problemasDoTexto(texto).forEach((p) => anotar(`  ${p.replace(/ \([^)]*\)/, "")}`)); // sem o nome da pessoa
+      const nome = fecharRegistro();
       return saida.replaceChildren(aviso("erro", `Não consegui ler tudo aqui. Corrija o texto e clique em "Ler dados" de novo: ` +
-        problemasDoTexto(texto).join(" · ")), botaoIA);
+        problemasDoTexto(texto).join(" · ")), botaoIA, notaRegistro(nome));
     }
     const rotulo = botao.textContent;
     botao.disabled = true; botao.textContent = "Lendo… (até 20 s)";
@@ -451,7 +470,8 @@
       mostrarPassageiros(lista, (local ? "Lido aqui no navegador, sem IA (nada saiu do computador)." : "Lido pela IA: confira com atenção.") +
         (guardou ? "" : " Não consegui guardar a lista para a próxima tela: se mudar de página, cole de novo."));
     } catch (e) {
-      saida.replaceChildren(aviso("erro", e.message));
+      comecarRegistro(`Erro na leitura${comIA ? " com IA" : ""}: ${e.message}`);
+      saida.replaceChildren(aviso("erro", e.message), notaRegistro(fecharRegistro()));
     } finally {
       botao.disabled = false; botao.textContent = rotulo;
     }
@@ -522,9 +542,7 @@
         return todos.after(e);
       }
       todos.disabled = true;
-      diario = [];
-      anotar(`Preenche Passageiros v${chrome.runtime.getManifest().version} | ${new Date().toLocaleDateString("pt-BR")}`);
-      anotar(`Página: ${location.pathname} | Navegador: ${navigator.userAgent}`);
+      comecarRegistro("Preencher todos");
       anotar(`Voo: ${internacional() ? "internacional" : "nacional"} | passageiros lidos: ${caixas.length} | ` +
         `cartões na página: ${lista.length} (${lista.map((c, k) => `${k + 1}:${tipoDoCartao(c)}`).join(" ")})`);
       // 1) Preenche todos, sem confirmar e sem parar por erro (confirmar no meio renumeraria os cartões).
@@ -550,10 +568,9 @@
       const comProblema = resultados.filter(({ r }) => !r.ok).length;
       anotar(`FIM: ${resultados.length} preenchido(s), ${confirmados} confirmado(s), ${comProblema} com problema. Parei antes do pagamento.`);
       if (!comProblema && confirmados === resultados.length) await apagarGuardados(); // terminou: os dados saem da memória
-      const arquivo = baixarRegistro();
-      diario = null;
+      const arquivo = fecharRegistro();
       todos.disabled = false;
-      todos.after(aviso("nota", `Registro salvo em Downloads: ${arquivo}. Se algo deu errado, mande esse arquivo (não tem dados pessoais).`));
+      todos.after(notaRegistro(arquivo));
       todos.textContent = comProblema
         ? `Preenchi todos; ${confirmados} confirmado(s). ${comProblema} com aviso vermelho: confira e confirme você.`
         : `Pronto: ${confirmados} viajante(s) preenchidos e confirmados. Confira e vá para o pagamento você.`;

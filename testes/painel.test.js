@@ -111,3 +111,39 @@ test("nascimento inválido vindo da IA (ano com 2 números, número em vez de te
   assert.match(await clicarTodos(painel), /data de nascimento/i);
   assert.deepEqual(valores(p.d).map((c) => c.confirmado), [false, false]);
 });
+
+const textoDoRegistro = (p, i = -1) => new Promise((ok) => { const r = p.w.registros.at(i); if (!r) return ok("");
+  const f = new p.w.FileReader(); f.onload = () => ok(f.result); f.readAsText(r.arquivo); });
+
+test("leitura que falha gera registro em Downloads com a forma do texto, sem dados pessoais", async () => {
+  const p = abrir({ viajantes: ["Adulto"] });
+  await ler(p, "Ana Souza\nGA555555\nVal. 10/10/2029\nana.souza@hotmail.com");
+  await esperarAte(() => p.w.registros.length);
+  const t = await textoDoRegistro(p);
+  assert.match(p.w.registros[0].nome, /^preenche-passageiros-registro-/);
+  assert.match(t, /Leitura no navegador não conseguiu ler tudo/);
+  assert.match(t, /Passageiro 1: falta a data de nascimento/);
+  assert.match(t, /\| Aaa Aaaaa\n {2}\| AA999999\n {2}\| Val\. 99\/99\/9999/);
+  assert.doesNotMatch(t, /Ana|Souza|GA555555|hotmail|2029/);
+});
+
+test("erro da IA gera registro com a mensagem do erro", async () => {
+  const p = abrir({ viajantes: ["Adulto"] }, { ia: async () => ({ erro: "Erro da IA (400): max_tokens: too large." }) });
+  const painel = await ler(p, "Ana Souza 12 03 85");
+  [...painel.querySelectorAll(".saida button")].find((b) => /Ler com IA/.test(b.textContent)).click();
+  await esperarAte(() => p.w.registros.length === 2);
+  const t = await textoDoRegistro(p);
+  assert.match(t, /Erro na leitura com IA: Erro da IA \(400\): max_tokens: too large/);
+  assert.doesNotMatch(t, /Ana|Souza/);
+});
+
+test("Preencher de um passageiro só também gera registro", async () => {
+  const p = abrir({ viajantes: ["Adulto"] });
+  const painel = await ler(p, "Ana Paula Souza, 529.982.247-25, 12/03/1985" + CONT);
+  [...painel.querySelector(".pax").querySelectorAll("button")].find((b) => b.textContent === "Preencher").click();
+  await esperarAte(() => p.w.registros.length);
+  const t = await textoDoRegistro(p);
+  assert.match(t, /Preencher \(um passageiro\)/);
+  assert.match(t, /Tipo de documento "Outro Documento Oficial": escolhido/);
+  assert.doesNotMatch(t, /Ana|Souza|52998224725/);
+});

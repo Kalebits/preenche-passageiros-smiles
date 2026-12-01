@@ -45,3 +45,17 @@ test("idade conta no fim da viagem: quem faz 2 anos antes da volta vai no lugar 
   assert.equal(r.cartoes[1].nome, "PEDRO SOUZA");
   assert.ok(r.cartoes.every((c) => c.confirmado), JSON.stringify(r.avisos));
 });
+
+test("texto real do Kaleb (dados fictícios) no voo internacional: um passageiro, tudo no lugar", async () => {
+  const p = abrir({ internacional: true, viajantes: ["Adulto"] });
+  const r = await preencherTodos(p, "Nome Sobrenome Sobrenome \nGA555555\nVal. 10/10/2029\nNasc. 18/05/1989\nBrasileiro\nemailficticio@hotmail.com \n99999999999", {
+    antes: (painel) => {
+      assert.equal(painel.querySelectorAll(".pax").length, 1);
+      painel.querySelector('.pax select[data-k="sexo"]').value = "Masculino"; // "Nome" não diz o gênero
+    },
+  });
+  const c = r.cartoes[0];
+  assert.deepEqual([c.nome, c.sobrenome, c.documento, c.vencimento, c.pais, c.nascimento, c.email, c.telefone],
+    ["NOME SOBRENOME", "SOBRENOME", "GA555555", "10/10/2029", "Brasil", "18/05/1989", "emailficticio@hotmail.com", "99999999999"]);
+  assert.ok(c.confirmado, JSON.stringify(r.avisos));
+});

@@ -108,3 +108,9 @@ test("data com espaço no lugar da barra: '20 11 2007' é 20/11/2007", () => {
   const [q] = ler("Bruno Lima, 1 2 1990, 111.444.777-35");
   assert.equal(q.nascimento, "01/02/1990");
 });
+
+test("forma do texto para o registro: sem nome, documento nem contato, mas com os rótulos e a pontuação", () => {
+  const { formaDoTexto } = globalThis.PP_LEITOR;
+  assert.equal(formaDoTexto("Ana Souza\nGA555555\nVal. 10/10/2029\nNasc. 18/05/1989\nBrasileiro\nana.souza@hotmail.com\nCPF: 529.982.247-25"),
+    "Aaa Aaaaa\nAA999999\nVal. 99/99/9999\nNasc. 99/99/9999\nBrasileiro\naaa.aaaaa@aaaaaaa.aaa\nCPF: 999.999.999-99");
+});
