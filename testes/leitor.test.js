@@ -124,3 +124,12 @@ test("lista de nomes do Censo (IBGE): nomes menos comuns também têm sexo; nome
   assert.equal(sexoPeloNome("Ariel"), "");
   assert.ok(globalThis.NOMES_MASCULINOS.size + globalThis.NOMES_FEMININOS.size > 30000);
 });
+
+test("'Sexo:' ou 'Gênero:' no texto vale mais que o palpite pelo nome", () => {
+  const [a, b, c] = ler("Nome: Ariel\nSobrenome: Souza Lima\nNascimento: 12/03/1985\nCPF: 529.982.247-25\nSexo: F\n\n" +
+    "Nome: Ana Paula\nSobrenome: Lima\nNascimento: 01/01/1990\nCPF: 111.444.777-35\nGênero: Masculino\n\n" +
+    "Bruno Lima, 390.533.447-05, 07/08/1992, sexo masculino");
+  assert.deepEqual([a.sexo, a.sexo_origem], ["Feminino", "texto"]);
+  assert.deepEqual([b.sexo, b.sexo_origem], ["Masculino", "texto"]);
+  assert.deepEqual([c.sexo, c.sexo_origem, c.nome], ["Masculino", "texto", "Bruno"]);
+});

@@ -138,14 +138,16 @@
       const p = {};
       for (const parte of bloco.split(/[\n,;]+/).flatMap(pedacos).map((x) => x.replace(/^\s*sobrenomes?\s*[:=-]\s*(.+)$/i, "SOBRENOME:$1")
         .replace(/^\s*(?:primeiros?\s+)?nomes?(?:\s+completo)?\s*[:=-]\s*(.+)$/i, "NOME:$1")
-        .replace(/^\s*nacionalidade\s*[:=-]\s*(.+)$/i, "NACIONALIDADE:$1").replace(/^\s*pa[ií]s(?:\s+emissor)?\s*[:=-]\s*(.+)$/i, "PAIS:$1"))
-        .map((x) => /^(VALIDADE|PASSAPORTE|SOBRENOME|NOME|NACIONALIDADE|PAIS|TELEFONE|CPF):/.test(x) ? x : x.replace(/^\s*[A-Za-zÀ-ÿ ]{2,20}\s*[:=-]\s*/, (m) => /cpf|nasc|tel|cel|fone|e-?mail|passaporte|nome/i.test(m) ? "" : m).trim()).filter(Boolean)) {
+        .replace(/^\s*(?:sexo|g[eê]nero)\s*[:=-]?\s*(.+)$/i, "SEXO:$1").replace(/^\s*nacionalidade\s*[:=-]\s*(.+)$/i, "NACIONALIDADE:$1").replace(/^\s*pa[ií]s(?:\s+emissor)?\s*[:=-]\s*(.+)$/i, "PAIS:$1"))
+        .map((x) => /^(VALIDADE|PASSAPORTE|SOBRENOME|NOME|NACIONALIDADE|PAIS|TELEFONE|CPF|SEXO):/.test(x) ? x : x.replace(/^\s*[A-Za-zÀ-ÿ ]{2,20}\s*[:=-]\s*/, (m) => /cpf|nasc|tel|cel|fone|e-?mail|passaporte|nome/i.test(m) ? "" : m).trim()).filter(Boolean)) {
         if (parte.startsWith("VALIDADE:")) { p.passaporte_validade = ((x) => x.replace(/[.-]/g, "/").replace(/^(\d)\//, "0$1/").replace(/\/(\d)\//, "/0$1/"))(parte.slice(9)); continue; }
         if (parte.startsWith("TELEFONE:")) { p.telefone = parte.slice(9); continue; }
         if (parte.startsWith("CPF:")) { const d = parte.slice(4); if (!cpfValido(d)) p.cpf_duvidoso = true; else p.cpf ||= d; continue; }
         if (parte.startsWith("PASSAPORTE:")) { p.passaporte = parte.slice(11); continue; }
         if (parte.startsWith("SOBRENOME:")) { p.sobrenome = parte.slice(10).trim(); p.sobrenome_informado = true; continue; }
         if (parte.startsWith("NACIONALIDADE:")) { p.nacionalidade = parte.slice(14).trim(); continue; }
+        // "Sexo: F", "Gênero: Masculino", "sexo masculino": vale mais que o palpite pelo nome.
+        if (parte.startsWith("SEXO:")) { const v = parte.slice(5).trim(); p.sexo_texto = /^m/i.test(v) ? "Masculino" : /^f/i.test(v) ? "Feminino" : ""; continue; }
         if (parte.startsWith("PAIS:")) { p.passaporte_pais = parte.slice(5).trim(); continue; }
         if (parte.startsWith("NOME:") && !p.nome) { p.nome = parte.slice(5).trim(); p.nome_rotulado = true; continue; }
         const dig = parte.replace(/\D/g, "");
@@ -188,8 +190,9 @@
         const [nome, ...resto] = p.nome.split(/\s+/);
         Object.assign(p, { nome, sobrenome: resto.join(" ") });
       }
-      const sexo = sexoPeloNome(p.nome);
-      return { cpf: "", passaporte: "", passaporte_validade: "", passaporte_pais: "", ...p, sexo, sexo_origem: sexo ? "nome" : "",
+      const { sexo_texto, ...resto } = p;
+      const sexo = sexo_texto || sexoPeloNome(p.nome);
+      return { cpf: "", passaporte: "", passaporte_validade: "", passaporte_pais: "", ...resto, sexo, sexo_origem: sexo_texto ? "texto" : sexo ? "nome" : "",
         email: p.email || (emails.length === 1 ? emails[0] : ""), telefone: p.telefone || (fones.length === 1 ? fones[0] : "") };
     }) };
   }

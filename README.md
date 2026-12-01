@@ -8,6 +8,8 @@ a sessão cai e o site mostra o "Ops, algo deu errado", e aí é refazer tudo.
 A Preenche Passageiros faz essa digitação por você. Você cola os dados como o cliente mandou, confere, e ela preenche
 os cartões.
 
+**Manual de uso:** [MANUAL.md](MANUAL.md) (instalação, botões e o modelo de texto que não dá erro).
+
 ## O que você pode colar
 
 O texto do jeito que chegou no atendimento, sem arrumar nada:

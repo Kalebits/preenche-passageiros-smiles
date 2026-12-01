@@ -13,7 +13,7 @@ if (git("status", "--porcelain").toString().trim()) throw new Error("há mudanç
 
 const manifest = JSON.parse(git("show", "HEAD:manifest.json").toString());
 const arquivos = [...manifest.content_scripts[0].js, "manifest.json", "background.js", "ia.js", "config.js",
-  "opcoes.html", "opcoes.js", "README.md", "COMO-INSTALAR.txt"];
+  "opcoes.html", "opcoes.js", "README.md", "COMO-INSTALAR.txt", "MANUAL.md"];
 fs.rmSync(saida, { recursive: true, force: true });
 fs.mkdirSync(saida, { recursive: true });
 const zip = path.join(saida, "preenche-passageiros.zip");

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Preenche Passageiros",
-  "version": "0.8",
+  "version": "0.8.1",
   "description": "Cole o texto dos passageiros como o cliente mandou: ela lê no navegador e preenche a tela de viajantes da Smiles.",
   "permissions": [
     "storage",
