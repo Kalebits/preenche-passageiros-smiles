@@ -26,9 +26,12 @@ ana@email.com
 Uma pessoa por bloco ou por linha, com ou sem rótulos como `CPF:`. Um e-mail e um telefone soltos valem para todos.
 Esse texto é lido ali mesmo, no seu navegador: nada sai do computador.
 
-Também dá para colar **fotos de documento** (passaporte, RG, CNH). Foto precisa de uma IA para ser lida, e a extensão
-usa o **Gemini**, a IA do Google, com uma chave gratuita que cada pessoa cria para si. Só as fotos (e textos que a
-extensão não consegue ler sozinha) vão para o Google.
+Se o texto vier bagunçado demais, o painel diz o que faltou ("falta a data de nascimento", "o CPF não confere") para
+você corrigir. Se quiser, um botão **Ler com IA** manda esse texto para uma IA (Gemini, Claude ou ChatGPT) **com a sua
+chave**. Sem clicar nele, nada sai do computador.
+
+Dá para colar já na **tela de busca**: a extensão conta adultos, crianças e bebês, ajusta a quantidade na Smiles e
+guarda a lista para a tela de viajantes.
 
 ## Como ela preenche
 
@@ -37,11 +40,12 @@ Ela segue as mesmas regras que a equipe segue à mão:
 | Campo | Regra |
 |---|---|
 | Documento, voo nacional | Tipo **"Outro Documento Oficial"**, com o **CPF** como número. RG nunca é usado |
-| Documento, voo internacional | **Passaporte obrigatório**: número, vencimento e país emissor. Passaporte vencido para tudo. A extensão percebe sozinha que a tela é internacional |
-| Nome | Separados ("Nome: Joao Exemplo" / "Sobrenome: Teste Ficticio", ou editados no cartão): vão como você informou. Nome corrido: "Nome" leva o primeiro e os do meio, "Último sobrenome" só o último. Sem acentos |
-| Gênero | Do documento. Se o documento não diz, pelo primeiro nome, com aviso para conferir. Nome que serve para os dois fica para você escolher |
-| E-mail e telefone | Obrigatórios. Um só informado vale para todos |
-| Adulto, criança, bebê | A idade tem que bater com o lugar ("Pessoa adulta", "Bebê até 23 meses"); se não bater, ela recusa |
+| Documento, voo internacional | **Passaporte obrigatório**: número, vencimento e país emissor. Passaporte vencido na data da viagem para tudo. A extensão percebe sozinha que a tela é internacional |
+| Nome | Separados ("Nome: Joao Exemplo" / "Sobrenome: Teste Ficticio", ou editados no cartão): vão como você informou. Nome corrido: "Nome" leva o primeiro e os do meio, "Último sobrenome" só o último; Junior, Filho e Neto vão junto ("SILVA JUNIOR"). Sem acento, cedilha, apóstrofo ou hífen. Mais de 24 letras: ela avisa |
+| Gênero | Pelo primeiro nome, com aviso para conferir. Nome que serve para os dois: você escolhe na lista |
+| E-mail e telefone | Obrigatórios. Um só informado vale para todos; ninguém mandou: o contato padrão das opções |
+| Datas | Data no futuro é a validade do passaporte, nunca o nascimento |
+| Adulto, criança, bebê | Pela idade **no fim da viagem**, como a Smiles pede; se não bater com o lugar, ela recusa |
 
 ## Até onde ela vai
 
@@ -68,16 +72,13 @@ Funciona no Chrome, Brave, Opera, Opera GX e Edge (no Firefox, não).
    instalar extensões que não vieram da loja.
 4. Clique em **Carregar sem compactação** e escolha a pasta extraída, a que tem o arquivo `manifest.json` dentro.
 
-### A chave do Gemini
+### Opções
 
-Logo depois de instalar, abre uma tela pedindo a chave. Ela só é necessária para ler fotos; sem ela, o texto continua
-funcionando.
+Logo depois de instalar, abre a tela de opções. Tudo é opcional:
 
-1. Abra [aistudio.google.com/apikey](https://aistudio.google.com/apikey) e entre com uma conta Google.
-2. Clique em **Create API key** e copie a chave (um texto comprido que começa com `AIza` ou `AQ.`).
-3. Cole na tela da extensão e clique em **Salvar**. Ela testa a chave e mostra "Chave salva e testada".
-
-É grátis e não pede cartão. Cada pessoa usa a própria chave: não compartilhe a sua nem mande por chat.
+- **Contato padrão da emissão:** e-mail e telefone para quem veio sem.
+- **IA para texto difícil:** escolha Gemini, Claude ou ChatGPT e cole a **sua** chave. Ela testa a chave e mostra
+  "Chave salva e testada". Cada pessoa usa a própria chave: não compartilhe a sua nem mande por chat.
 
 ### Versão nova
 
@@ -86,8 +87,17 @@ extensões. O passo a passo completo, para mandar para quem for instalar, está 
 
 ## Privacidade (LGPD)
 
-- **Texto simples:** processado só no seu navegador.
-- **Fotos de documento:** vão para o Google Gemini com a sua chave. **No plano grátis, o Google pode usar o conteúdo
-  enviado para melhorar os produtos dele** (no plano pago, não). Use só com a ciência de quem é dono dos dados.
+- **Texto:** lido só no seu navegador.
+- **Passageiros guardados:** só na memória do navegador (`chrome.storage.session`). Somem ao fechar o navegador, depois
+  de 3 horas, quando todos forem confirmados ou no botão "Apagar passageiros". Nunca vão para a nuvem.
+- **Ler com IA:** só quando você clica. O texto vai para a empresa da IA escolhida, com a sua chave. **No plano grátis
+  do Gemini, o Google pode usar o conteúdo enviado para melhorar os produtos dele.** Use só com a ciência de quem é
+  dono dos dados.
 - A chave fica só no seu navegador (`chrome.storage.local`). Nunca compartilhe a sua chave.
-- A extensão só roda em `smiles.com.br` e só fala com `generativelanguage.googleapis.com`.
+- O registro do "Preencher todos" (em Downloads) não tem dados pessoais.
+- A extensão só roda em `smiles.com.br` e só fala com a IA que você escolheu.
+
+## Testes
+
+Para quem mexe no código: `npm install` e `npm test`. Os testes usam uma página simulada da tela de viajantes e da
+busca (estrutura copiada das páginas reais, sem dados) e só dados inventados.

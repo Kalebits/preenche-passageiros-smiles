@@ -33,23 +33,17 @@ Digite na barra de endereço e aperte Enter:
 - Vai aparecer o card "Preenche Passageiros".
 
 
-5) COLOQUE A SUA CHAVE DO GEMINI (só para ler FOTOS de documento)
-------------------------------------------------------------------
-A tela de opções abre sozinha depois de instalar. Se não abrir, clique no ícone da
-extensão na barra (quebra-cabeça > Preenche Passageiros).
+5) OPÇÕES (abrem sozinhas depois de instalar)
+---------------------------------------------
+Se não abrir, clique no ícone da extensão na barra (quebra-cabeça > Preenche Passageiros).
 
-1. Abra aistudio.google.com/apikey e entre com a sua conta Google (Gmail).
-2. Na primeira vez, aceite os termos.
-3. Clique em "Create API key" (crie num projeto novo, se pedir).
-4. Copie a chave (texto comprido que começa com "AIza" ou "AQ.").
-5. Cole na tela de opções da extensão e clique em Salvar.
-   Tem que aparecer "Chave salva e testada".
-
-- É grátis e não pede cartão. Cada pessoa usa A PRÓPRIA chave: não compartilhe.
-- Nunca mande a chave por chat, e-mail ou print.
-- Sem chave, a extensão ainda lê TEXTO (nome, CPF, nascimento, e-mail, telefone).
-- Atenção (LGPD): fotos de documento vão para o Google. No plano grátis do Gemini,
-  o Google pode usar o que é enviado para melhorar os produtos dele.
+- Contato padrão da emissão (opcional): e-mail e telefone usados quando nenhum
+  passageiro mandar os dele (por exemplo, os da agência).
+- IA para texto difícil (opcional): escolha Gemini, Claude ou ChatGPT e cole a SUA
+  chave. Só é usada quando você clica em "Ler com IA". Sem chave, tudo o mais funciona.
+  Cada pessoa usa A PRÓPRIA chave: nunca mande a chave por chat, e-mail ou print.
+- Atenção (LGPD): o botão "Ler com IA" manda o texto dos passageiros para a empresa
+  da IA escolhida. No plano grátis do Gemini, o Google pode usar o que é enviado.
 
 
 6) FIXE O ÍCONE (opcional)
@@ -60,9 +54,14 @@ Clique no quebra-cabeça da barra do navegador e no alfinete ao lado de
 
 COMO USAR NA SMILES
 ===================
-1. Monte a emissão até a tela de DADOS DOS VIAJANTES.
-2. Clique no botão laranja "Passageiros" (canto inferior direito).
-3. Cole o texto ou as fotos dos documentos e clique em "Ler dados".
+1. Na tela de BUSCA, clique no botão laranja "Passageiros" (canto inferior direito),
+   cole o texto como o cliente mandou e clique em "Ler dados".
+   Clique em "Ajustar quantidade na busca": ela acerta adultos, crianças e bebês.
+   Escolha as datas e clique em Buscar VOCÊ MESMO.
+2. Na tela de DADOS DOS VIAJANTES, abra o painel "Passageiros": a lista já está lá.
+   (Também dá para colar o texto direto nesta tela.)
+3. Se o texto não der para ler no navegador, o painel diz o que faltou: corrija e
+   clique em "Ler dados" de novo (ou, se quiser, em "Ler com IA").
 4. Confira os campos de cada passageiro (avisos amarelos = conferir;
    vermelhos = falta algo).
 5. Clique em "Preencher todos": a extensão preenche TODOS os viajantes, mesmo que algum
@@ -76,8 +75,13 @@ Regras que a extensão segue:
 - Voo internacional: passaporte obrigatório (número, vencimento e país emissor).
 - Um único e-mail ou celular informado vale para todos os passageiros.
 - E-mail e telefone são obrigatórios: sem eles, ela preenche mas não confirma.
-- Gênero: pelo documento ou pelo nome (aviso amarelo para conferir). Nome que
-  serve para os dois: você escolhe.
+- Gênero: pelo nome (aviso amarelo para conferir). Nome que serve para os dois:
+  você escolhe na lista "Sexo".
+- Adulto, criança ou bebê: pela idade NO FIM DA VIAGEM, como a Smiles pede.
+- Nome sem acento, cedilha, apóstrofo ou hífen; Junior/Filho/Neto vão no último
+  sobrenome. Nome com mais de 24 letras: ela avisa para você abreviar.
+- Os passageiros ficam só na memória do navegador: somem ao fechar o navegador,
+  depois de 3 horas, ao confirmar todos ou no botão "Apagar passageiros".
 
 
 QUANDO CHEGAR UMA VERSÃO NOVA
@@ -92,8 +96,8 @@ SE DER ERRO
 - Cada "Preencher todos" salva em Downloads um arquivo
   "preenche-passageiros-registro-AAAA-MM-DD-HHMM.txt".
   Ele NÃO tem dados pessoais: mande esse arquivo para quem te passou a extensão.
-- "Gemini sobrecarregado (erro 503)": espere um minuto e clique em "Ler dados" de novo.
-- "Acabou a cota grátis do Gemini": espere algumas horas ou digite os dados em texto.
+- "IA sobrecarregada": espere um minuto e tente de novo.
+- "Acabou a cota da sua chave": espere algumas horas ou arrume o texto à mão.
 - Antivírus reclamou ao baixar (ex.: "JS:LockyDownloader"): é um alarme por ser
   arquivo .js dentro de compactado. Não desligue o antivírus; peça a versão por
   Google Drive ou WeTransfer, ou confira com quem enviou se os arquivos são os mesmos.
