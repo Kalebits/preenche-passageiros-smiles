@@ -39,10 +39,12 @@
   // não cabe, palavras passam para o outro até caber ("DA/DE/DO/DAS/DOS/E" vão junto da palavra seguinte), sem o
   // outro passar do limite e sempre sobrando uma palavra no Nome. Sem jeito de caber: fica como veio (a extensão pede
   // para abreviar). Devolve { nome, ultimo, ajuste } — ajuste = o que passou ("" = nada), para o aviso.
+  // Nome e sobrenome informados SEPARADOS ("Nome:" / "Sobrenome:", ou editados no cartão) nunca mudam de campo: vão
+  // exatamente como vieram (voo internacional: tem que bater com o passaporte). Regra do Kaleb, 01/12/2026.
   const LIMITE_NOME = 24, PARTICULAS = /^(DA|DE|DO|DAS|DOS|E)$/;
   function nomeParaSmiles(p) {
     const { nome, ultimo } = dividirNome(p);
-    if (nome.length <= LIMITE_NOME) return { nome, ultimo, ajuste: "" };
+    if (nome.length <= LIMITE_NOME || (p.sobrenome_informado && p.nome && p.sobrenome)) return { nome, ultimo, ajuste: "" };
     let palavras = nome.split(" "), fim = ultimo.split(" ").filter(Boolean), passou = [];
     while (palavras.join(" ").length > LIMITE_NOME) {
       let tira = 1;

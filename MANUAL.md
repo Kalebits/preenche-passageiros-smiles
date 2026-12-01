@@ -122,7 +122,7 @@ contato@exemplo.com
 
 | Dado | Como escrever | O que ela faz |
 |---|---|---|
-| Nome e sobrenome | Separados com `Nome:` e `Sobrenome:` (melhor) ou o nome completo numa linha | Nome completo numa linha: o "Último sobrenome" da Smiles fica com a última palavra (Junior, Filho, Neto vão junto: "SILVA JUNIOR"). Tira acentos, cedilha, apóstrofo e hífen. Se o Nome passar de 24 letras, as últimas palavras dele passam para o Último sobrenome ("dos Santos" vai junto), com aviso amarelo — mesma regra do Central MP |
+| Nome e sobrenome | Separados com `Nome:` e `Sobrenome:` (melhor) ou o nome completo numa linha | Nome completo numa linha: o "Último sobrenome" da Smiles fica com a última palavra (Junior, Filho, Neto vão junto: "SILVA JUNIOR"). Tira acentos, cedilha, apóstrofo e hífen. Com `Nome:` e `Sobrenome:` separados, vai **exatamente como veio** (no internacional tem que bater com o passaporte). Só no nome completo numa linha: se o Nome passar de 24 letras, as últimas palavras passam para o Último sobrenome ("dos Santos" vai junto), com aviso amarelo — mesma regra do Central MP |
 | Nascimento | `DD/MM/AAAA`, ano com 4 números | Adulto, criança ou bebê pela idade **no fim da viagem**, como a Smiles pede |
 | CPF | Com ou sem pontos | CPF que não confere (número trocado) é recusado e avisa |
 | Passaporte | `Passaporte: AB123456` | Obrigatório em voo internacional |

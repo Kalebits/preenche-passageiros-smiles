@@ -147,3 +147,12 @@ test("nome que passa de 24 letras: palavras do fim do Nome vão para o Último s
   const r = nomeParaSmiles({ nome: "Maria", sobrenome: "Aparecida Conceicao Albuquerque Wanderley Cavalcanti" });
   assert.ok(r.nome.length > 24 && r.ajuste === "", JSON.stringify(r));
 });
+
+test("Nome: e Sobrenome: informados separados vão EXATAMENTE como vieram (passaporte), sem passar palavra de um campo para o outro", () => {
+  const { nomeParaSmiles } = globalThis.PP_LEITOR;
+  const [curto] = ler("Nome: carlos eduardo\nsobrenome: mendes\nNascimento: 01/02/1980\nPassaporte: AB123456\nValidade: 10/10/2030");
+  assert.deepEqual(nomeParaSmiles(curto), { nome: "CARLOS EDUARDO", ultimo: "MENDES", ajuste: "" });
+  const [longo] = ler("Nome: Ana Beatriz Fernandes Albuquerque\nSobrenome: Souza\nNascimento: 01/02/1980\nPassaporte: AB123456\nValidade: 10/10/2030");
+  // não cabe nas 24 letras, mas NÃO mexe: a pessoa abrevia (o painel avisa em vermelho)
+  assert.deepEqual(nomeParaSmiles(longo), { nome: "ANA BEATRIZ FERNANDES ALBUQUERQUE", ultimo: "SOUZA", ajuste: "" });
+});
