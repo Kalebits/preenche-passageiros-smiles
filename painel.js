@@ -10,8 +10,29 @@
   // Registro em andamento (nenhum fora de uma ação). Cada ação começa um e fecha no fim (arquivo em Downloads).
   let registro = REG.nenhum;
   const comecarRegistro = (evento) => { registro = REG.novo(evento, $("textarea")?.value || ""); };
-  const fecharRegistro = () => { const nome = registro.fechar(); registro = REG.nenhum; return nome; };
-  const notaRegistro = (nome) => aviso("nota", `Registro salvo em Downloads: ${nome}. Se algo deu errado, mande esse arquivo (não tem dados pessoais).`);
+  // Fecha o registro (arquivo em Downloads) e devolve o que o "Avisar o erro" manda: o mesmo texto do arquivo.
+  const fecharRegistro = () => { const r = registro, nome = r.fechar(); registro = REG.nenhum; return { nome, evento: r.evento, texto: r.linhas().join("\n") }; };
+  // Nota do registro + "Avisar o erro" (manda o mesmo registro, sem dados pessoais, e um comentário opcional).
+  function notaRegistro({ nome, evento, texto }) {
+    const caixa = document.createElement("div");
+    caixa.className = "aviso-erro";
+    caixa.append(aviso("nota", `Registro salvo em Downloads: ${nome}. Não tem dados pessoais.`));
+    const comentario = Object.assign(document.createElement("input"), { maxLength: 300,
+      placeholder: "O que deu errado? (opcional; não escreva dados do cliente)" });
+    comentario.style.cssText = "width:100%;margin-top:6px;padding:6px;border:1px solid #d4d4d8;border-radius:6px;font-size:12px";
+    const botao = Object.assign(document.createElement("button"), { className: "acao leve", textContent: "Avisar o erro (manda este registro, sem dados pessoais)" });
+    botao.onclick = async () => {
+      botao.disabled = true;
+      const r = await chrome.runtime.sendMessage({ tipo: "avisar", evento, registro: texto, comentario: comentario.value.trim() }).catch((e) => ({ erro: e.message }));
+      botao.disabled = false;
+      caixa.querySelector(".resultado-aviso")?.remove();
+      const res = aviso(r?.ok ? "ok" : "erro", r?.ok ? "Aviso enviado. Obrigado!" : r?.erro || "Não deu para avisar agora.");
+      res.classList.add("resultado-aviso");
+      caixa.append(res);
+    };
+    caixa.append(comentario, botao);
+    return caixa;
+  }
 
   // ---------- painel ----------
   const raiz = document.createElement("div");

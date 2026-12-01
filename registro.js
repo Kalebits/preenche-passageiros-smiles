@@ -14,7 +14,7 @@
     const texto = (textoColado || "").trim();
     if (texto) linhas.push("Forma do texto colado (letras = A/a, números = 9; só os rótulos ficam):",
       ...globalThis.PP_LEITOR.formaDoTexto(texto).split("\n").map((l) => `  | ${l}`));
-    return { anotar, linhas: () => [...linhas], fechar: () => baixar(linhas) };
+    return { evento, anotar, linhas: () => [...linhas], fechar: () => baixar(linhas) };
   }
 
   // Salva em Downloads: preenche-passageiros-registro-AAAA-MM-DD-HHMMSS.txt (horário local).

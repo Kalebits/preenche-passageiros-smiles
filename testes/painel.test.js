@@ -147,3 +147,20 @@ test("Preencher de um passageiro só também gera registro", async () => {
   assert.match(t, /Tipo de documento "Outro Documento Oficial": escolhido/);
   assert.doesNotMatch(t, /Ana|Souza|52998224725/);
 });
+
+test("botão Avisar o erro: manda o mesmo registro (sem dados pessoais) e o comentário", async () => {
+  const pedidos = [];
+  const p = abrir({ viajantes: ["Adulto"] }, { ia: async () => ({}) });
+  p.w.chrome.runtime.sendMessage = async (m) => { pedidos.push(m); return m.tipo === "avisar" ? { ok: true } : {}; };
+  const painel = await ler(p, "Ana Souza\nGA555555\nVal. 10/10/2029\nana.souza@hotmail.com");
+  const caixa = painel.querySelector(".aviso-erro");
+  assert.ok(caixa, "o painel mostra o Avisar o erro junto do registro");
+  caixa.querySelector("input").value = "a validade foi para o nascimento";
+  [...caixa.querySelectorAll("button")].find((b) => /Avisar o erro/.test(b.textContent)).click();
+  await esperarAte(() => /Aviso enviado/.test(caixa.textContent));
+  const aviso = pedidos.find((m) => m.tipo === "avisar");
+  assert.equal(aviso.comentario, "a validade foi para o nascimento");
+  assert.match(aviso.evento, /Leitura no navegador/);
+  assert.match(aviso.registro, /\| Aaa Aaaaa/);
+  assert.doesNotMatch(aviso.registro, /Ana|Souza|GA555555|hotmail/);
+});

@@ -1,0 +1,11 @@
+# Servidor dos avisos de erro da extensão (Cloudflare Worker). Publicar: npx wrangler deploy (nesta pasta).
+# Segredos (NUNCA neste arquivo nem no Git): npx wrangler secret put OPENBOT_URL / npx wrangler secret put OPENBOT_SECRET
+name = "preenche-passageiros-avisos"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+
+# No máximo 20 avisos por minuto por endereço de internet.
+[[ratelimits]]
+name = "LIMITE"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }

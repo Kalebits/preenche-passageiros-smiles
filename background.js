@@ -1,6 +1,6 @@
 // Service worker: lê o texto difícil pela IA que a pessoa escolheu (ia.js), com a chave dela, e cuida do que fica
 // guardado. A página da Smiles não pode chamar a IA direto nem ler a chave.
-importScripts("ia.js");
+importScripts("ia.js", "config.js");
 
 // Acesso ao armazenamento: a memória da sessão (passageiros guardados entre a busca e a tela de viajantes) a página
 // pode usar; o armazenamento permanente (chave da IA, contato padrão) só a extensão, nunca a página da Smiles.
@@ -20,12 +20,26 @@ chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
     chrome.storage.local.get(["email_padrao", "telefone_padrao"]).then((o) => responder({ email: o.email_padrao || "", telefone: o.telefone_padrao || "" }));
     return true;
   }
+  if (msg.tipo === "avisar") { avisar(msg).then(responder); return true; }
   if (msg.tipo === "apagarEm") { chrome.alarms.create("apagar-passageiros", { when: msg.quando }); responder({ ok: true }); return; }
   if (msg.tipo === "ping") { liberarAcessos(); responder({ ok: true }); }
 });
 
 // Prazo de 3 horas dos passageiros guardados: apaga mesmo que ninguém abra o painel de novo.
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "apagar-passageiros") chrome.storage.session.remove("pp_guardados"); });
+
+// "Avisar o erro": manda o registro (sem dados pessoais) e o comentário para o servidor dos avisos, que confere,
+// assina e repassa para a rotina do OpenBot. A senha da rotina NUNCA fica na extensão.
+async function avisar({ evento, registro, comentario }) {
+  const url = globalThis.PP_CONFIG?.avisosUrl;
+  if (!url) return { erro: "O aviso automático ainda não está ligado: mande o arquivo do registro (em Downloads) para quem cuida da extensão." };
+  const r = await fetch(`${url}/aviso`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ versao: chrome.runtime.getManifest().version, evento, registro, comentario: comentario || "" }) }).catch(() => null);
+  if (!r) return { erro: "Sem internet para avisar agora. Tente de novo ou mande o arquivo do registro." };
+  if (r.ok) return { ok: true };
+  const corpo = await r.json().catch(() => ({}));
+  return { erro: `Não deu para avisar: ${corpo.erro || `erro ${r.status}`}. Mande o arquivo do registro.` };
+}
 
 // { ia, chave, modelo }: a IA escolhida e a chave dela. Versões antigas guardavam só "chave" (do Gemini).
 async function configuracao() {
