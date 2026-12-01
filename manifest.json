@@ -19,6 +19,10 @@
         "nomes.js",
         "paises.js",
         "leitor.js",
+        "regras.js",
+        "registro.js",
+        "smiles.js",
+        "guardados.js",
         "painel.js"
       ],
       "run_at": "document_idle"
