@@ -247,6 +247,7 @@
   const painel = $(".painel");
   $(".abrir").onclick = () => {
     painel.hidden = !painel.hidden;
+    lerPadrao();
     $(".tipo-voo").textContent = telaInternacional() ? "Voo internacional: passaporte obrigatório (número, vencimento e país)."
       : "Voo nacional: documento = CPF (ou passaporte, se não houver CPF).";
   };
@@ -291,6 +292,13 @@
     p.passaporte_pais = PAISES[semAcento(nac).toLowerCase()] || nac || "Brasil";
     p.pais_deduzido = true;
   }
+  // Contato padrão da emissão (opções da extensão): vale para quem veio sem e-mail/telefone.
+  const padrao = {};
+  const lerPadrao = () => chrome.storage.local.get(["email_padrao", "telefone_padrao"])
+    .then((o) => Object.assign(padrao, { email: (o.email_padrao || "").trim(), telefone: (o.telefone_padrao || "").trim() })).catch(() => {});
+  lerPadrao();
+  // Gênero que vier como "M"/"F" (ou "masc."/"fem.") vira o nome da lista da Smiles.
+  const generoSmiles = (s) => /^s*m/i.test(s || "") ? "Masculino" : /^s*f/i.test(s || "") ? "Feminino" : "";
   const aviso = (classe, texto) => { const d = document.createElement("div"); d.className = classe; d.textContent = texto; return d; };
   const CAMPOS = [["nome", "Nome(s)"], ["sobrenome", "Sobrenome(s)"], ["nascimento", "Nascimento"], ["sexo", "Sexo"],
     ["cpf", "CPF"], ["passaporte", "Passaporte"], ["passaporte_validade", "Vencimento passaporte"],
@@ -315,20 +323,21 @@
     caixa.className = "pax";
     caixa.dataset.sobrenomeInformado = p.sobrenome_informado ? "1" : "";
     const pais = p.pais_deduzido ? `<div class="atencao">País emissor do passaporte não veio: usei ${p.passaporte_pais}. Confira.</div>` : "";
-    const genero = !p.sexo ? `<div class="erro">Gênero desconhecido: não deu para saber pelo nome. Escreva Masculino ou Feminino.</div>`
+    const genero = !p.sexo ? `<div class="erro">Gênero desconhecido: não deu para saber pelo nome. Escolha na lista "Sexo".</div>`
       : p.sexo_origem === "nome" ? `<div class="atencao">Gênero deduzido pelo nome (${p.sexo}): confira.</div>` : "";
     caixa.innerHTML = `<h3>Passageiro ${i + 1}</h3>${genero}${pais}<div class="grade"></div>
-      <div class="linha">Preencher no viajante <select></select><button class="acao" style="margin:0;flex:1">Preencher</button></div>
+      <div class="linha">Preencher no viajante <select class="lugar"></select><button class="acao" style="margin:0;flex:1">Preencher</button></div>
       <div class="res"></div>`;
     for (const [k, rotulo] of CAMPOS) {
       const l = document.createElement("label");
-      const inp = document.createElement("input");
+      const inp = document.createElement(k === "sexo" ? "select" : "input");
+      if (k === "sexo") inp.append(...["", "Feminino", "Masculino"].map((v) => new Option(v || "escolha…", v)));
       inp.value = p[k] || ""; inp.dataset.k = k;
       if (k === "sobrenome") inp.addEventListener("input", () => { caixa.dataset.sobrenomeInformado = "1"; });
       l.append(rotulo, inp);
       caixa.querySelector(".grade").append(l);
     }
-    const sel = caixa.querySelector("select");
+    const sel = caixa.querySelector("select.lugar");
     const lista = cartoes();
     lista.forEach((c, k) => sel.append(new Option(`${k + 1} · ${tipoDoCartao(c)}`, k + 1)));
     if (!lista.length) sel.append(new Option("1", 1));
@@ -336,7 +345,7 @@
     // Preenche e confirma este passageiro; devolve true só se ficou tudo certo (o "Preencher todos" para no primeiro false).
     // opcoes.cartoes: lista guardada no começo do "Preencher todos"; opcoes.confirmar: false = só preenche.
     caixa.executar = async ({ cartoes: guardados = cartoes(), confirmar = true } = {}) => {
-      const dados = Object.fromEntries([...caixa.querySelectorAll("input")].map((x) => [x.dataset.k, x.value.trim()]));
+      const dados = Object.fromEntries([...caixa.querySelectorAll("[data-k]")].map((x) => [x.dataset.k, x.value.trim()]));
       dados.sobrenome_informado = caixa.dataset.sobrenomeInformado === "1";
       dados.sexo_origem = dados.sexo === (p.sexo || "") ? p.sexo_origem : "digitado"; // de onde veio o gênero (para o registro)
       // Um único e-mail (ou celular) entre todos os passageiros vale para quem veio sem.
@@ -346,6 +355,8 @@
           dados[k] = valores[0];
           caixa.querySelector(`input[data-k=${k}]`).value = valores[0]; // mostra no cartão o que vai ser usado
         }
+        // Ninguém mandou: o contato padrão da emissão (opções da extensão), se houver.
+        if (!dados[k] && padrao[k]) dados[k] = caixa.querySelector(`input[data-k=${k}]`).value = padrao[k];
       }
       const res = caixa.querySelector(".res");
       const recusa = (texto) => { anotar(`  RECUSADO: ${texto}`); res.replaceChildren(aviso("erro", texto)); return { ok: false, problema: texto }; };
@@ -373,7 +384,8 @@
         return recusa(e.message);
       }
     };
-    caixa.querySelector("button").onclick = () => caixa.executar();
+    // Sozinho, só preenche: confirmar aqui faria a Smiles renumerar os outros viajantes e as escolhas de lugar errariam.
+    caixa.querySelector("button").onclick = () => caixa.executar({ confirmar: false });
     return caixa;
   }
 
@@ -406,7 +418,7 @@
         const valores = [...new Set(lista.map((p) => (p[k] || "").trim()).filter(Boolean))];
         if (valores.length === 1) lista.forEach((p) => { if (!(p[k] || "").trim()) p[k] = valores[0]; });
       }
-      lista.forEach(completarPais);
+      lista.forEach((p) => { p.sexo = generoSmiles(p.sexo); completarPais(p); });
       const lugares = sugerirLugares(lista);
       const caixas = lista.map((p, i) => cartaoPax(p, i, lugares[i]));
       // Preenche todos, mesmo com erro em algum; no fim confirma os sem problema. "Ir para pagamento" é sempre você.

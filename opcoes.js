@@ -15,3 +15,15 @@ document.querySelector("#salvar").onclick = async () => {
   campo.value = ""; // a chave não fica na tela
   mostrar("Chave salva e testada ✓", true);
 };
+
+// Contato padrão da emissão: usado quando nenhum passageiro mandou e-mail/telefone.
+const contato = ["email_padrao", "telefone_padrao"];
+chrome.storage.local.get(contato).then((o) => contato.forEach((k) => { document.getElementById(k).value = o[k] || ""; }));
+document.querySelector("#salvar_contato").onclick = async () => {
+  const o = Object.fromEntries(contato.map((k) => [k, document.getElementById(k).value.trim()]));
+  const e = document.querySelector("#estado_contato");
+  if (o.email_padrao && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email_padrao)) { e.textContent = "E-mail inválido."; e.className = "ruim"; return; }
+  if (o.telefone_padrao && !/^\d{10,13}$/.test(o.telefone_padrao.replace(/\D/g, ""))) { e.textContent = "Telefone: DDD + número."; e.className = "ruim"; return; }
+  await chrome.storage.local.set(o);
+  e.textContent = "Contato salvo ✓"; e.className = "ok";
+};

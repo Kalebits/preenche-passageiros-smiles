@@ -119,12 +119,13 @@ const esperarAte = async (cond, ms = 20000) => {
 };
 
 // Cola o texto no painel, lê e clica em "Preencher todos"; devolve os valores de cada cartão da Smiles.
-async function preencherTodos(pagina, textoColado) {
+async function preencherTodos(pagina, textoColado, { antes } = {}) {
   const { painel, d } = pagina;
   painel.querySelector(".abrir").click();
   painel.querySelector("textarea").value = textoColado;
   painel.querySelector(".ler").click();
   await esperarAte(() => painel.querySelector(".saida").textContent.trim());
+  if (antes) await antes(painel);
   const todos = [...painel.querySelectorAll(".saida button")].find((b) => /Preencher todos/.test(b.textContent));
   if (!todos) throw new Error("Painel não leu: " + painel.querySelector(".saida").textContent.slice(0, 300));
   todos.click();
@@ -145,4 +146,14 @@ function valores(d) {
   });
 }
 
-module.exports = { abrir, preencherTodos, valores, esperarAte, html };
+// Só lê (sem "Preencher todos"): devolve o painel com os cartões de conferência.
+async function ler(pagina, textoColado) {
+  const { painel } = pagina;
+  painel.querySelector(".abrir").click();
+  painel.querySelector("textarea").value = textoColado;
+  painel.querySelector(".ler").click();
+  await esperarAte(() => painel.querySelector(".saida").textContent.trim());
+  return painel;
+}
+
+module.exports = { abrir, preencherTodos, ler, valores, esperarAte, html };

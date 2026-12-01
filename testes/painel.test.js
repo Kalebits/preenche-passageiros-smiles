@@ -1,0 +1,37 @@
+// Painel de conferência na página simulada da Smiles. Dados INVENTADOS.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { abrir, preencherTodos, ler, valores, esperarAte } = require("./smiles-simulada");
+
+test("gênero que o nome não diz: escolhe numa lista no cartão e aí preenche e confirma", async () => {
+  const p = abrir({ viajantes: ["Adulto"] });
+  const r = await preencherTodos(p, "Ariel Souza, 529.982.247-25, 12/03/1985\n\ncontato@exemplo.com\n(82) 91234-5678", {
+    antes: (painel) => {
+      const sel = painel.querySelector('.pax select[data-k="sexo"]');
+      assert.ok(sel, "o gênero é uma lista no cartão");
+      sel.value = "Feminino";
+    },
+  });
+  assert.equal(r.cartoes[0].genero, "Feminino");
+  assert.ok(r.cartoes[0].confirmado, JSON.stringify(r.avisos));
+});
+
+test("sem e-mail e telefone no texto: usa o contato padrão das opções", async () => {
+  const p = abrir({ viajantes: ["Adulto"] }, { armazenamento: { email_padrao: "agencia@exemplo.com", telefone_padrao: "(11) 98765-4321" } });
+  const r = await preencherTodos(p, "Ana Paula Souza, 529.982.247-25, 12/03/1985");
+  assert.equal(r.cartoes[0].email, "agencia@exemplo.com");
+  assert.equal(r.cartoes[0].telefone, "11987654321");
+  assert.ok(r.cartoes[0].confirmado, JSON.stringify(r.avisos));
+});
+
+test("botão Preencher de um passageiro só preenche, sem confirmar (confirmar renumeraria os outros)", async () => {
+  const p = abrir({ viajantes: ["Adulto", "Adulto"] });
+  const painel = await ler(p, "Ana Paula Souza, 529.982.247-25, 12/03/1985\nBruno Lima, 111.444.777-35, 01/01/1990\n\ncontato@exemplo.com\n(82) 91234-5678");
+  const segundo = painel.querySelectorAll(".pax")[1];
+  [...segundo.querySelectorAll("button")].find((b) => b.textContent === "Preencher").click();
+  await esperarAte(() => segundo.querySelector(".res").textContent);
+  const c = valores(p.d);
+  assert.equal(c[1].nome, "BRUNO");
+  assert.equal(c[1].confirmado, false);
+  assert.equal(p.w.smiles.cliques.concluir, 0);
+});
