@@ -20,16 +20,19 @@
     if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
     return d;
   }
+  // A Smiles recusa til, apóstrofo, trema e cedilha ("Por favor, informe um nome válido"): só letras A-Z e espaço.
+  // "D'Ávila" -> "DAVILA"; "Souza-Lima" -> "SOUZA LIMA".
+  const nomeSmiles = (s) => semAcento(s).replace(/['’`´^~¨]/g, "").replace(/[^A-Z ]+/g, " ").replace(/\s+/g, " ").trim();
   // Smiles: "Nome" = nomes + nomes do meio; "Último sobrenome" = só a última palavra do sobrenome.
   function dividirNome(p) {
     // Nome e sobrenome informados separados ("Nome: Joao Exemplo" / "Sobrenome: Teste Ficticio", ou editado no
     // cartão): vão como vieram. Nome corrido: só a última palavra é o "Último sobrenome".
-    if (p.sobrenome_informado && p.nome && p.sobrenome) return { nome: semAcento(p.nome), ultimo: semAcento(p.sobrenome) };
+    if (p.sobrenome_informado && p.nome && p.sobrenome) return { nome: nomeSmiles(p.nome), ultimo: nomeSmiles(p.sobrenome) };
     const partes = `${p.nome} ${p.sobrenome}`.trim().split(/\s+/);
     let ultimo = partes.length > 1 ? partes.pop().replace(/\.$/, "") : "";
     // "Junior", "Filho", "Neto"...: não são sobrenome sozinhos; vão junto do anterior ("SILVA JUNIOR").
     if (partes.length > 1 && /^(junior|jr|filho|neto|sobrinho)$/i.test(semAcento(ultimo))) ultimo = `${partes.pop()} ${ultimo}`;
-    return { nome: semAcento(partes.join(" ")), ultimo: semAcento(ultimo) };
+    return { nome: nomeSmiles(partes.join(" ")), ultimo: nomeSmiles(ultimo) };
   }
   
   // ---------- leitura local (sem Gemini) de texto simples ----------

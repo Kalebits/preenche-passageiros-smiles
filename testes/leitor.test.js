@@ -47,9 +47,11 @@ test("cabeçalho 'Passageiro 1' não vira nome e separa as pessoas", () => {
   ]);
 });
 
-test("nome com hífen continua inteiro", () => {
+test("nome sem caracteres que a Smiles recusa: apóstrofo some, hífen vira espaço, cedilha e acento saem", () => {
   const r = ler("Ana-Clara Souza-Lima, 529.982.247-25, 12/03/1985");
-  assert.deepEqual(dividirNome(r[0]), { nome: "ANA-CLARA", ultimo: "SOUZA-LIMA" });
+  assert.deepEqual(dividirNome(r[0]), { nome: "ANA CLARA", ultimo: "SOUZA LIMA" });
+  assert.deepEqual(dividirNome({ nome: "Maria", sobrenome: "D'Ávila Conceição" }), { nome: "MARIA DAVILA", ultimo: "CONCEICAO" });
+  assert.deepEqual(dividirNome({ nome: "João", sobrenome: "O'Neil", sobrenome_informado: true }), { nome: "JOAO", ultimo: "ONEIL" });
 });
 
 test("Junior, Filho, Neto, Sobrinho e Jr. vão junto do último sobrenome", () => {
