@@ -1,4 +1,4 @@
-// Painel dentro do site da Smiles: fotos/texto -> Gemini (background.js) -> passageiros para conferir -> preenche
+// Painel dentro do site da Smiles: texto colado -> leitor.js (no navegador; IA só se a pessoa pedir) -> passageiros para conferir -> preenche
 // o cartão "Informar viajante N". Com tudo certo, clica em "Concluir e continuar" DAQUELE viajante (confirma os dados
 // dele). NUNCA clica em "Ir para pagamento": o pagamento é sempre você.
 (() => {
@@ -212,9 +212,6 @@
     .seg { display: flex; gap: 4px; background: #f4f4f5; border-radius: 10px; padding: 4px; margin-bottom: 10px; }
     .seg label { flex: 1; text-align: center; padding: 6px; border-radius: 8px; cursor: pointer; }
     .seg input { display: none; } .seg label:has(input:checked) { background: #fff; font-weight: 700; box-shadow: 0 1px 3px #0002; }
-    .zona { border: 2px dashed #d4d4d8; border-radius: 10px; padding: 14px; text-align: center; color: #71717a; cursor: pointer; outline: none; }
-    .zona:focus, .zona.sobre { border-color: #ff5a00; color: #ff5a00; }
-    .fotos { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; } .fotos img { height: 56px; border-radius: 6px; }
     textarea { width: 100%; min-height: 70px; margin-top: 8px; padding: 8px; border: 1px solid #d4d4d8; border-radius: 8px; font-size: 13px; }
     button.acao { width: 100%; margin-top: 8px; padding: 10px; border: 0; border-radius: 8px; background: #ff5a00; color: #fff; font-weight: 700; cursor: pointer; }
     button.acao:disabled { opacity: .6; cursor: wait; }
@@ -234,14 +231,11 @@
   <div class="painel" hidden>
     <h2>Preencher passageiros</h2>
     <p class="tipo-voo"></p>
-    <div class="zona" tabindex="0">Cole (Ctrl+V), arraste ou clique para escolher fotos de passaporte, RG ou CNH</div>
-    <input type="file" accept="image/*" multiple hidden>
-    <div class="fotos"></div>
-    <textarea placeholder="Ou escreva/cole os dados como vieram (nome, CPF, nascimento, passaporte...)"></textarea>
+    <textarea placeholder="Cole os dados como vieram do cliente (nome, CPF, nascimento, passaporte, e-mail, telefone...)"></textarea>
     <button class="acao ler">Ler dados</button>
     <div class="saida"></div>
-    <p class="nota">As fotos e o texto vão para o Google Gemini (chave nas opções da extensão). Nada é enviado à Smiles
-      sem você clicar em "Concluir e continuar".</p>
+    <p class="nota">O texto é lido aqui no navegador. Nada é enviado à Smiles sem você clicar em "Concluir e continuar",
+      e nada vai para uma IA sem você clicar em "Ler com IA".</p>
   </div>`;
   const $ = (s) => sombra.querySelector(s);
   const painel = $(".painel");
@@ -252,30 +246,6 @@
       : "Voo nacional: documento = CPF (ou passaporte, se não houver CPF).";
   };
 
-  const fotos = [];
-  function desenharFotos() {
-    $(".fotos").replaceChildren(...fotos.map((url, i) => {
-      const img = document.createElement("img");
-      img.src = url; img.title = "Clique para remover";
-      img.onclick = () => { fotos.splice(i, 1); desenharFotos(); };
-      return img;
-    }));
-  }
-  function adicionar(arquivos) {
-    for (const a of arquivos) {
-      if (!a.type.startsWith("image/")) continue;
-      const leitor = new FileReader();
-      leitor.onload = () => { fotos.push(leitor.result); desenharFotos(); };
-      leitor.readAsDataURL(a);
-    }
-  }
-  const zona = $(".zona"), escolha = $("input[type=file]");
-  zona.onclick = () => escolha.click();
-  escolha.onchange = () => { adicionar(escolha.files); escolha.value = ""; };
-  zona.addEventListener("paste", (ev) => { ev.preventDefault(); adicionar([...ev.clipboardData.files]); });
-  zona.addEventListener("dragover", (ev) => { ev.preventDefault(); zona.classList.add("sobre"); });
-  zona.addEventListener("dragleave", () => zona.classList.remove("sobre"));
-  zona.addEventListener("drop", (ev) => { ev.preventDefault(); zona.classList.remove("sobre"); adicionar(ev.dataTransfer.files); });
 
   const internacional = telaInternacional;
   // País emissor do passaporte que não veio: pela nacionalidade; sem ela, Brasil (aviso "confira").
@@ -390,24 +360,24 @@
   }
 
   $(".ler").onclick = (ev) => lerDados(ev.currentTarget, false);
-  async function lerDados(botao, comGemini) {
+  async function lerDados(botao, comIA) {
     const saida = $(".saida");
-    if (!fotos.length && !$("textarea").value.trim()) return saida.replaceChildren(aviso("erro", "Cole uma foto ou escreva os dados."));
-    // Só texto: lê aqui mesmo. Se faltar algo, mostra o quê; o texto só vai ao Google se a pessoa clicar para isso.
-    const local = !fotos.length ? lerTextoLocal($("textarea").value) : null;
-    if (!fotos.length && !local && !comGemini) {
-      const gemini = document.createElement("button");
-      gemini.className = "acao leve";
-      gemini.textContent = "Ler com o Gemini (manda o texto para o Google)";
-      gemini.onclick = () => lerDados(gemini, true);
+    if (!$("textarea").value.trim()) return saida.replaceChildren(aviso("erro", "Cole o texto dos passageiros."));
+    // Lê aqui mesmo. Se faltar algo, mostra o quê; o texto só vai para a IA se a pessoa clicar para isso.
+    const local = comIA ? null : lerTextoLocal($("textarea").value);
+    if (!local && !comIA) {
+      const botaoIA = document.createElement("button");
+      botaoIA.className = "acao leve";
+      botaoIA.textContent = "Ler com IA (manda o texto para a IA escolhida nas opções, com a sua chave)";
+      botaoIA.onclick = () => lerDados(botaoIA, true);
       return saida.replaceChildren(aviso("erro", `Não consegui ler tudo aqui. Corrija o texto e clique em "Ler dados" de novo: ` +
-        problemasDoTexto($("textarea").value).join(" · ")), gemini);
+        problemasDoTexto($("textarea").value).join(" · ")), botaoIA);
     }
     const rotulo = botao.textContent;
     botao.disabled = true; botao.textContent = "Lendo… (até 20 s)";
     try {
       const r = local ? { passageiros: local }
-        : await chrome.runtime.sendMessage({ tipo: "ler", texto: $("textarea").value, imagens: fotos });
+        : await chrome.runtime.sendMessage({ tipo: "ler", texto: $("textarea").value });
       if (r?.erro) throw new Error(r.erro);
       const lista = r?.passageiros || [];
       if (!lista.length) return saida.replaceChildren(aviso("erro", "Não achei passageiros nos dados."));
@@ -465,7 +435,7 @@
       };
       const origem = document.createElement("p");
       origem.className = "nota";
-      origem.textContent = local ? "Lido aqui no navegador, sem IA (nada foi enviado ao Google)." : "Lido pelo Gemini.";
+      origem.textContent = local ? "Lido aqui no navegador, sem IA (nada saiu do computador)." : "Lido pela IA: confira com atenção.";
       saida.replaceChildren(origem, todos, ...caixas);
     } catch (e) {
       saida.replaceChildren(aviso("erro", e.message));

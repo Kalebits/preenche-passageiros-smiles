@@ -35,3 +35,15 @@ test("botão Preencher de um passageiro só preenche, sem confirmar (confirmar r
   assert.equal(c[1].confirmado, false);
   assert.equal(p.w.smiles.cliques.concluir, 0);
 });
+
+test("texto que o navegador não lê: nada vai para a IA até a pessoa clicar em 'Ler com IA'", async () => {
+  const pedidos = [];
+  const p = abrir({ viajantes: ["Adulto"] }, { ia: async (m) => { pedidos.push(m); return { passageiros: [{ nome: "Ana", sobrenome: "Souza", nascimento: "12/03/1985", cpf: "52998224725", sexo: "F" }] }; } });
+  const painel = await ler(p, "Ana Souza, 529.982.247-25, 12/03/85");
+  assert.match(painel.querySelector(".saida").textContent, /falta a data de nascimento/);
+  assert.equal(pedidos.length, 0);
+  [...painel.querySelectorAll(".saida button")].find((b) => /Ler com IA/.test(b.textContent)).click();
+  await esperarAte(() => painel.querySelector(".pax"));
+  assert.equal(JSON.stringify(pedidos), JSON.stringify([{ tipo: "ler", texto: "Ana Souza, 529.982.247-25, 12/03/85" }]));
+  assert.equal(painel.querySelector('.pax select[data-k="sexo"]').value, "Feminino"); // "F" da IA vira "Feminino"
+});

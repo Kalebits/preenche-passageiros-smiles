@@ -1,29 +1,40 @@
-const estado = document.querySelector("#estado");
-const mostrar = (texto, bom) => { estado.textContent = texto; estado.className = bom ? "ok" : "ruim"; };
-chrome.storage.local.get("chave").then(({ chave }) => chave && mostrar("Chave salva ✓", true));
+const { PROVEDORES, testarChave } = globalThis.PP_IA;
+const $ = (s) => document.querySelector(s);
+const mostrar = (onde, texto, bom) => { onde.textContent = texto; onde.className = bom ? "ok" : "ruim"; };
 
-document.querySelector("#salvar").onclick = async () => {
-  const campo = document.querySelector("#chave");
-  const chave = campo.value.trim();
-  if (!/^[A-Za-z0-9_.-]{20,}$/.test(chave)) return mostrar("Isso não parece uma chave do Gemini. Copie de novo.", false);
-  mostrar("Testando a chave…", true);
-  // Confere a chave de verdade (lista os modelos: não gasta leitura).
-  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models", { headers: { "x-goog-api-key": chave } })
-    .catch(() => null);
-  if (!r || !r.ok) return mostrar(r ? "O Google recusou essa chave. Copie de novo." : "Sem internet para testar a chave.", false);
-  await chrome.storage.local.set({ chave });
+// ---------- IA à escolha, com a chave de quem usa ----------
+const ia = $("#ia");
+for (const [k, p] of Object.entries(PROVEDORES)) ia.append(new Option(p.nome, k));
+async function mostrarIA() {
+  const p = PROVEDORES[ia.value];
+  const link = Object.assign(document.createElement("a"), { href: p.chave, target: "_blank", textContent: "Criar a chave" });
+  $("#sobre_ia").replaceChildren(link, ` · ${p.aviso}`);
+  const o = await chrome.storage.local.get([`chave_${ia.value}`, "chave"]);
+  if (o[`chave_${ia.value}`] || (ia.value === "gemini" && o.chave)) mostrar($("#estado"), "Chave salva ✓", true);
+  else $("#estado").textContent = "";
+}
+chrome.storage.local.get("ia").then((o) => { ia.value = o.ia || "gemini"; mostrarIA(); });
+ia.onchange = async () => { await chrome.storage.local.set({ ia: ia.value }); mostrarIA(); };
+
+$("#salvar").onclick = async () => {
+  const campo = $("#chave"), chave = campo.value.trim();
+  if (!/^[A-Za-z0-9_.-]{20,}$/.test(chave)) return mostrar($("#estado"), "Isso não parece uma chave. Copie de novo.", false);
+  mostrar($("#estado"), "Testando a chave…", true);
+  const r = await testarChave(ia.value, chave); // lista os modelos: não gasta leitura
+  if (r !== "ok") return mostrar($("#estado"), r === "recusada" ? "A empresa recusou essa chave. Copie de novo." : "Sem internet para testar a chave.", false);
+  await chrome.storage.local.set({ ia: ia.value, [`chave_${ia.value}`]: chave });
   campo.value = ""; // a chave não fica na tela
-  mostrar("Chave salva e testada ✓", true);
+  mostrar($("#estado"), "Chave salva e testada ✓", true);
 };
 
-// Contato padrão da emissão: usado quando nenhum passageiro mandou e-mail/telefone.
+// ---------- contato padrão da emissão: usado quando nenhum passageiro mandou e-mail/telefone ----------
 const contato = ["email_padrao", "telefone_padrao"];
 chrome.storage.local.get(contato).then((o) => contato.forEach((k) => { document.getElementById(k).value = o[k] || ""; }));
-document.querySelector("#salvar_contato").onclick = async () => {
+$("#salvar_contato").onclick = async () => {
   const o = Object.fromEntries(contato.map((k) => [k, document.getElementById(k).value.trim()]));
-  const e = document.querySelector("#estado_contato");
-  if (o.email_padrao && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email_padrao)) { e.textContent = "E-mail inválido."; e.className = "ruim"; return; }
-  if (o.telefone_padrao && !/^\d{10,13}$/.test(o.telefone_padrao.replace(/\D/g, ""))) { e.textContent = "Telefone: DDD + número."; e.className = "ruim"; return; }
+  const e = $("#estado_contato");
+  if (o.email_padrao && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email_padrao)) return mostrar(e, "E-mail inválido.", false);
+  if (o.telefone_padrao && !/^\d{10,13}$/.test(o.telefone_padrao.replace(/\D/g, ""))) return mostrar(e, "Telefone: DDD + número.", false);
   await chrome.storage.local.set(o);
-  e.textContent = "Contato salvo ✓"; e.className = "ok";
+  mostrar(e, "Contato salvo ✓", true);
 };

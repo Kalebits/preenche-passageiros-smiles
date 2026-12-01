@@ -1,14 +1,35 @@
 {
   "manifest_version": 3,
   "name": "Preenche Passageiros",
-  "version": "0.2",
-  "description": "Lê fotos de passaporte, RG e CNH (ou o texto que você colar) e preenche os dados dos passageiros no site da Smiles.",
-  "permissions": ["storage"],
-  "host_permissions": ["https://*.smiles.com.br/*", "https://generativelanguage.googleapis.com/*"],
-  "background": { "service_worker": "background.js" },
+  "version": "0.3",
+  "description": "Cole o texto dos passageiros como o cliente mandou: ela lê no navegador e preenche a tela de viajantes da Smiles.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://*.smiles.com.br/*",
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.anthropic.com/*",
+    "https://api.openai.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
-    { "matches": ["https://*.smiles.com.br/*"], "js": ["nomes.js", "leitor.js", "painel.js"], "run_at": "document_idle" }
+    {
+      "matches": [
+        "https://*.smiles.com.br/*"
+      ],
+      "js": [
+        "nomes.js",
+        "leitor.js",
+        "painel.js"
+      ],
+      "run_at": "document_idle"
+    }
   ],
   "options_page": "opcoes.html",
-  "action": { "default_title": "Preenche Passageiros" }
+  "action": {
+    "default_title": "Preenche Passageiros"
+  }
 }

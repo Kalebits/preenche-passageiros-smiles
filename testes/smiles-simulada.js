@@ -93,7 +93,7 @@ function imitarSmiles(w, { renderizaDeNovo = false } = {}) {
 }
 
 // Abre a página simulada com a extensão carregada (nomes.js, leitor.js, painel.js), como o Chrome faria.
-function abrir(opcoes, { renderizaDeNovo, armazenamento = {} } = {}) {
+function abrir(opcoes, { renderizaDeNovo, armazenamento = {}, ia = async () => ({ erro: "sem IA no teste" }) } = {}) {
   const dom = new JSDOM(html(opcoes), { runScripts: "outside-only", url: "https://www.smiles.com.br/restrito/emissao-passagem/dados-viajantes", pretendToBeVisual: true });
   const w = dom.window;
   // jsdom não tem innerText nem layout: innerText = texto visível aproximado.
@@ -104,7 +104,7 @@ function abrir(opcoes, { renderizaDeNovo, armazenamento = {} } = {}) {
   w.URL.createObjectURL = () => "blob:teste"; w.URL.revokeObjectURL = () => {};
   const guardado = { local: { ...armazenamento }, session: {} };
   const area = (k) => ({ get: async (ch) => (typeof ch === "string" ? { [ch]: guardado[k][ch] } : { ...guardado[k] }), set: async (o) => Object.assign(guardado[k], o), remove: async (ch) => { [].concat(ch).forEach((c) => delete guardado[k][c]); } });
-  w.chrome = { runtime: { getManifest: () => ({ version: "teste" }), sendMessage: async () => ({ erro: "sem IA no teste" }) }, storage: { local: area("local"), session: area("session"), onChanged: { addListener() {} } } };
+  w.chrome = { runtime: { getManifest: () => ({ version: "teste" }), sendMessage: (m) => ia(m) }, storage: { local: area("local"), session: area("session"), onChanged: { addListener() {} } } };
   w.registros = [];
   const clicar = w.HTMLAnchorElement.prototype.click;
   w.HTMLAnchorElement.prototype.click = function () { if (this.download) w.registros.push(this.download); else clicar.call(this); };
