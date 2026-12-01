@@ -114,9 +114,13 @@
       : p.pais_origem === "nacionalidade" ? `<div class="nota">País emissor pela nacionalidade (${esc(p.nacionalidade)}): ${esc(p.passaporte_pais)}.</div>`
       : p.passaporte && !p.passaporte_pais ? `<div class="erro">País emissor: não conheço a nacionalidade informada. Escolha o país na lista "País emissor".</div>` : "";
     const nasc = p.nascimento && !R.nascimentoValido(p.nascimento) ? `<div class="erro">Data de nascimento estranha (${esc(p.nascimento)}): use DD/MM/AAAA, ano com 4 números.</div>` : "";
+    // Nome que não cabe nas 24 letras da Smiles: mostra o que vai passar para o Último sobrenome (regra do Central MP).
+    const ajusteNome = globalThis.PP_LEITOR.nomeParaSmiles(p);
+    const nomeAviso = ajusteNome.ajuste ? `<div class="atencao">Nome com mais de 24 letras: "${esc(ajusteNome.ajuste)}" vai para o Último sobrenome (Nome: ${esc(ajusteNome.nome)} · Último sobrenome: ${esc(ajusteNome.ultimo)}). Confira.</div>`
+      : ajusteNome.nome.length > 24 || ajusteNome.ultimo.length > 24 ? `<div class="erro">Nome grande demais para a Smiles (24 letras por campo): abrevie os nomes do meio no cartão.</div>` : "";
     const genero = !p.sexo ? `<div class="erro">Gênero desconhecido: não deu para saber pelo nome. Escolha na lista "Sexo".</div>`
       : p.sexo_origem === "nome" ? `<div class="atencao">Gênero deduzido pelo nome (${esc(p.sexo)}): confira.</div>` : "";
-    caixa.innerHTML = `<h3>Passageiro ${i + 1}</h3>${genero}${pais}${nasc}<div class="grade"></div>
+    caixa.innerHTML = `<h3>Passageiro ${i + 1}</h3>${nomeAviso}${genero}${pais}${nasc}<div class="grade"></div>
       <div class="linha">Preencher no viajante <select class="lugar"></select><button class="acao" style="margin:0;flex:1">Preencher</button></div>
       <div class="res"></div>`;
     for (const [k, rotulo] of CAMPOS) {
@@ -179,6 +183,20 @@
     };
     return caixa;
   }
+
+  // Na tela "Dados dos viajantes" o painel abre sozinho, uma vez por visita (a Smiles troca de tela sem recarregar a
+  // página: um observador vê os cartões "Informar viajante" aparecerem). Se a pessoa fechar, não reabre.
+  let abertoNaVisita = "";
+  let agendado = null;
+  function abrirNaTelaDeViajantes() {
+    agendado = null;
+    if (!S.viajantes().length) { abertoNaVisita = ""; return; }
+    if (abertoNaVisita) return;
+    abertoNaVisita = location.pathname;
+    if (painel.hidden) $(".abrir").click();
+  }
+  new MutationObserver(() => { agendado ||= setTimeout(abrirNaTelaDeViajantes, 400); }).observe(document.body, { childList: true, subtree: true });
+  abrirNaTelaDeViajantes();
 
   $(".ler").onclick = (ev) => lerDados(ev.currentTarget, false);
   async function lerDados(botao, comIA) {

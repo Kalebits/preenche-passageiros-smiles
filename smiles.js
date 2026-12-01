@@ -8,7 +8,7 @@
 //   confirmar(viajante, registro) -> true/false (clica em "Concluir e continuar" só desse viajante)
 //   naBusca() ; ajustarQuantidade({ Adulto, Criança, Bebê }) -> lista do que não deu para ajustar
 (() => {
-  const { digitos, telefone, dividirNome } = globalThis.PP_LEITOR;
+  const { digitos, telefone, nomeParaSmiles } = globalThis.PP_LEITOR;
   const { data, vencido, numeroPassaporte, documento } = globalThis.PP_REGRAS;
   const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const ID = (id) => `[id="${id}"]`;
@@ -124,7 +124,8 @@
       anotar(`    ${nome}: ${r.ok ? `escolhido${r.tentativa > 1 ? ` (na tentativa ${r.tentativa})` : ""}` : `NÃO ESCOLHIDO: ${r.motivo}`}`);
       if (!r.ok) falhas.push(`${nome} (${r.motivo})`);
     };
-    const { nome, ultimo } = dividirNome(p);
+    const { nome, ultimo, ajuste } = nomeParaSmiles(p);
+    if (ajuste) anotar(`    NOME AJUSTADO: ${ajuste.split(" ").length} palavra(s) do Nome passaram para o Último sobrenome (limite de 24 letras)`);
     // A Smiles corta em 24 letras sem avisar: melhor parar e a pessoa abreviar.
     for (const [v, rotulo] of [[nome, "Nome"], [ultimo, "Último sobrenome"]]) {
       if (v.length > 24) { falhas.push(`${rotulo} com mais de 24 letras: abrevie`); anotar(`    ${rotulo}: MAIS DE 24 LETRAS`); }

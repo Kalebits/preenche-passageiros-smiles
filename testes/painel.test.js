@@ -193,3 +193,17 @@ test("país emissor: 'Brasileiro' no texto vai Brasil sem alerta; sem nacionalid
   assert.equal(sem.querySelector('select[data-k="passaporte_pais"]').value, "Brasil");
   assert.match(sem.textContent, /País emissor do passaporte não veio: usei Brasil/);
 });
+
+test("na tela de viajantes o painel abre sozinho (uma vez por visita)", async () => {
+  const p = abrir({ viajantes: ["Adulto"] });
+  await esperarAte(() => !p.painel.querySelector(".painel").hidden, 3000);
+  p.painel.querySelector(".abrir").click(); // a pessoa fecha: não reabre sozinho
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.equal(p.painel.querySelector(".painel").hidden, true);
+});
+
+test("fora da tela de viajantes (busca) o painel não abre sozinho", async () => {
+  const p = abrir({ busca: { adultos: 1 } });
+  await new Promise((r) => setTimeout(r, 1200));
+  assert.equal(p.painel.querySelector(".painel").hidden, true);
+});

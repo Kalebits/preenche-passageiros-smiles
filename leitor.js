@@ -34,6 +34,27 @@
     if (partes.length > 1 && /^(junior|jr|filho|neto|sobrinho)$/i.test(semAcento(ultimo))) ultimo = `${partes.pop()} ${ultimo}`;
     return { nome: nomeSmiles(partes.join(" ")), ultimo: nomeSmiles(ultimo) };
   }
+
+  // Limite da Smiles: 24 letras no "Nome" e no "Último sobrenome". Mesma regra do Central MP (LATAM): quando um campo
+  // não cabe, palavras passam para o outro até caber ("DA/DE/DO/DAS/DOS/E" vão junto da palavra seguinte), sem o
+  // outro passar do limite e sempre sobrando uma palavra no Nome. Sem jeito de caber: fica como veio (a extensão pede
+  // para abreviar). Devolve { nome, ultimo, ajuste } — ajuste = o que passou ("" = nada), para o aviso.
+  const LIMITE_NOME = 24, PARTICULAS = /^(DA|DE|DO|DAS|DOS|E)$/;
+  function nomeParaSmiles(p) {
+    const { nome, ultimo } = dividirNome(p);
+    if (nome.length <= LIMITE_NOME) return { nome, ultimo, ajuste: "" };
+    let palavras = nome.split(" "), fim = ultimo.split(" ").filter(Boolean), passou = [];
+    while (palavras.join(" ").length > LIMITE_NOME) {
+      let tira = 1;
+      while (tira < palavras.length - 1 && PARTICULAS.test(palavras[palavras.length - tira - 1])) tira++;
+      if (palavras.length - tira < 1) break;
+      const movidas = palavras.slice(-tira);
+      if ([...movidas, ...fim].join(" ").length > LIMITE_NOME) break;
+      palavras = palavras.slice(0, -tira); fim = [...movidas, ...fim]; passou = [...movidas, ...passou];
+    }
+    if (palavras.join(" ").length > LIMITE_NOME) return { nome, ultimo, ajuste: "" };
+    return { nome: palavras.join(" "), ultimo: fim.join(" "), ajuste: passou.join(" ") };
+  }
   
   // ---------- leitura local (sem Gemini) de texto simples ----------
   // Um passageiro por bloco (linha em branco separa) ou por linha; partes separadas por vírgula, ";" ou quebra de
@@ -200,5 +221,5 @@
   const lerTextoLocal = (texto) => { const r = analisar(texto); return r.problemas.length ? null : r.lista; };
   const problemasDoTexto = (texto) => analisar(texto).problemas;
 
-  globalThis.PP_LEITOR = { semAcento, digitos, cpfValido, ehCpf, telefone, dividirNome, sexoPeloNome, lerTextoLocal, problemasDoTexto, paisDaNacionalidade, formaDoTexto };
+  globalThis.PP_LEITOR = { semAcento, digitos, cpfValido, ehCpf, telefone, dividirNome, sexoPeloNome, lerTextoLocal, problemasDoTexto, paisDaNacionalidade, formaDoTexto, nomeParaSmiles };
 })();

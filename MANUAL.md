@@ -37,7 +37,7 @@ Clique no ícone da extensão (quebra-cabeça → Preenche Passageiros):
 4. Escolha as datas e clique em **Buscar** você mesmo.
 
 ### Na tela "Dados dos viajantes"
-1. Abra o painel **Passageiros**. Se você colou na busca, a lista já está lá. Se não, cole e clique em **Ler dados**.
+1. O painel **Passageiros** abre sozinho nesta tela. Se você colou na busca, a lista já está lá. Se não, cole e clique em **Ler dados**.
 2. Confira cada cartão de passageiro:
    - **Amarelo** = vale olhar de novo (ex.: gênero adivinhado pelo nome, país emissor que não veio).
    - **Vermelho** = falta algo; corrija no cartão antes de preencher.
@@ -122,7 +122,7 @@ contato@exemplo.com
 
 | Dado | Como escrever | O que ela faz |
 |---|---|---|
-| Nome e sobrenome | Separados com `Nome:` e `Sobrenome:` (melhor) ou o nome completo numa linha | Nome completo numa linha: o "Último sobrenome" da Smiles fica com a última palavra (Junior, Filho, Neto vão junto: "SILVA JUNIOR"). Tira acentos, cedilha, apóstrofo e hífen |
+| Nome e sobrenome | Separados com `Nome:` e `Sobrenome:` (melhor) ou o nome completo numa linha | Nome completo numa linha: o "Último sobrenome" da Smiles fica com a última palavra (Junior, Filho, Neto vão junto: "SILVA JUNIOR"). Tira acentos, cedilha, apóstrofo e hífen. Se o Nome passar de 24 letras, as últimas palavras dele passam para o Último sobrenome ("dos Santos" vai junto), com aviso amarelo — mesma regra do Central MP |
 | Nascimento | `DD/MM/AAAA`, ano com 4 números | Adulto, criança ou bebê pela idade **no fim da viagem**, como a Smiles pede |
 | CPF | Com ou sem pontos | CPF que não confere (número trocado) é recusado e avisa |
 | Passaporte | `Passaporte: AB123456` | Obrigatório em voo internacional |
@@ -135,7 +135,7 @@ contato@exemplo.com
 
 - **Ano com 2 números** (`12/03/85`): escreva `12/03/1985`.
 - **CPF com número trocado:** ela avisa "o CPF não confere"; peça de novo ao cliente.
-- **Nome com mais de 24 letras** (no "Nome" ou no "Último sobrenome"): a Smiles corta; abrevie os nomes do meio.
+- **Nome grande demais** (nem passando palavras de um campo para o outro cabe em 24 letras): abrevie os nomes do meio.
 - **Telefone colado no meio da pessoa sem rótulo** quando o CPF também não tem rótulo: use `CPF:` e `Tel:`.
 - **Mais passageiros do que viajantes na página:** refaça a busca com a quantidade certa.
 

@@ -133,3 +133,17 @@ test("'Sexo:' ou 'Gênero:' no texto vale mais que o palpite pelo nome", () => {
   assert.deepEqual([b.sexo, b.sexo_origem], ["Masculino", "texto"]);
   assert.deepEqual([c.sexo, c.sexo_origem, c.nome], ["Masculino", "texto", "Bruno"]);
 });
+
+test("nome que passa de 24 letras: palavras do fim do Nome vão para o Último sobrenome (regra do Central MP), com aviso", () => {
+  const { nomeParaSmiles } = globalThis.PP_LEITOR;
+  assert.deepEqual(nomeParaSmiles({ nome: "Ana", sobrenome: "Beatriz Fernandes Albuquerque Souza" }),
+    { nome: "ANA BEATRIZ FERNANDES", ultimo: "ALBUQUERQUE SOUZA", ajuste: "ALBUQUERQUE" });
+  // "dos" vai junto com a palavra seguinte
+  assert.deepEqual(nomeParaSmiles({ nome: "Joao", sobrenome: "Pedro Henrique dos Santos Silva" }),
+    { nome: "JOAO PEDRO HENRIQUE", ultimo: "DOS SANTOS SILVA", ajuste: "DOS SANTOS" });
+  // cabe: nada muda
+  assert.deepEqual(nomeParaSmiles({ nome: "Ana Paula", sobrenome: "Souza Lima" }), { nome: "ANA PAULA SOUZA", ultimo: "LIMA", ajuste: "" });
+  // não dá para caber sem passar o Último sobrenome de 24: fica como veio (a extensão pede para abreviar)
+  const r = nomeParaSmiles({ nome: "Maria", sobrenome: "Aparecida Conceicao Albuquerque Wanderley Cavalcanti" });
+  assert.ok(r.nome.length > 24 && r.ajuste === "", JSON.stringify(r));
+});
