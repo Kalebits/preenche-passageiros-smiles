@@ -21,7 +21,8 @@ git("archive", "--format=zip", "-o", zip, "HEAD", ...arquivos);
 for (const f of ["atualizar.ps1", "instalar.ps1"]) fs.writeFileSync(path.join(saida, f), git("show", `HEAD:atualizador/${f}`));
 const sha256 = crypto.createHash("sha256").update(fs.readFileSync(zip)).digest("hex");
 const commit = git("rev-parse", "--short", "HEAD").toString().trim();
-fs.writeFileSync(path.join(saida, "versao.json"), JSON.stringify({ versao: manifest.version, arquivo: "preenche-passageiros.zip", sha256, commit,
+const atualizador_sha256 = crypto.createHash("sha256").update(fs.readFileSync(path.join(saida, "atualizar.ps1"))).digest("hex");
+fs.writeFileSync(path.join(saida, "versao.json"), JSON.stringify({ versao: manifest.version, arquivo: "preenche-passageiros.zip", sha256, atualizador_sha256, commit,
   publicado_em: new Date().toISOString() }, null, 2));
 // Sem cache: o atualizador sempre vê a versão nova.
 fs.writeFileSync(path.join(saida, "_headers"), "/*\n  Cache-Control: no-store\n");
