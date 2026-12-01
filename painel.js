@@ -109,7 +109,9 @@
     const caixa = document.createElement("div");
     caixa.className = "pax";
     caixa.dataset.sobrenomeInformado = p.sobrenome_informado ? "1" : "";
-    const pais = p.pais_deduzido ? `<div class="atencao">País emissor do passaporte não veio: usei ${esc(p.passaporte_pais)}. Confira.</div>`
+    // País emissor: pela nacionalidade escrita = só uma nota; nada escrito = Brasil no chute, com alerta amarelo.
+    const pais = p.pais_origem === "padrao" ? `<div class="atencao">País emissor do passaporte não veio: usei ${esc(p.passaporte_pais)}. Confira.</div>`
+      : p.pais_origem === "nacionalidade" ? `<div class="nota">País emissor pela nacionalidade (${esc(p.nacionalidade)}): ${esc(p.passaporte_pais)}.</div>`
       : p.passaporte && !p.passaporte_pais ? `<div class="erro">País emissor: não conheço a nacionalidade informada. Escolha o país na lista "País emissor".</div>` : "";
     const nasc = p.nascimento && !R.nascimentoValido(p.nascimento) ? `<div class="erro">Data de nascimento estranha (${esc(p.nascimento)}): use DD/MM/AAAA, ano com 4 números.</div>` : "";
     const genero = !p.sexo ? `<div class="erro">Gênero desconhecido: não deu para saber pelo nome. Escolha na lista "Sexo".</div>`

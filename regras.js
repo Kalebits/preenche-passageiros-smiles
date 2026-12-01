@@ -48,7 +48,10 @@
     if (p.passaporte_pais) { p.passaporte_pais = paisDaLista(p.passaporte_pais); return; }
     const nac = (p.nacionalidade || "").trim();
     p.passaporte_pais = nac ? paisDaLista(paisDaNacionalidade(nac)) : "Brasil";
-    p.pais_deduzido = !!p.passaporte_pais;
+    // De onde veio: "nacionalidade" (o texto disse, ex.: "Brasileiro": sem alerta) ou "padrao" (não veio nada:
+    // Brasil no chute, com alerta amarelo para conferir).
+    p.pais_origem = !p.passaporte_pais ? "" : nac ? "nacionalidade" : "padrao";
+    p.pais_deduzido = p.pais_origem === "padrao";
   }
 
   // Lista lida (do navegador ou da IA) pronta para conferir: tudo texto, e-mail/celular único vale para todos,

@@ -181,3 +181,15 @@ test("botão Avisar o erro: manda o mesmo registro (sem dados pessoais) e o come
   assert.match(aviso.registro, /\| Aaa Aaaaa/);
   assert.doesNotMatch(aviso.registro, /Ana|Souza|GA555555|hotmail/);
 });
+
+test("país emissor: 'Brasileiro' no texto vai Brasil sem alerta; sem nacionalidade vai Brasil com alerta amarelo", async () => {
+  const p = abrir({ internacional: true, viajantes: ["Adulto", "Adulto"] });
+  const painel = await ler(p, "Pedro Alves\nGA555555\nVal. 10/10/2029\nNasc. 18/05/1989\nBrasileiro\n\n" +
+    "Carlos Mendez, 01/02/1980, Passaporte AB123456, validade 10/10/2030" + CONT);
+  const [comNacionalidade, sem] = painel.querySelectorAll(".pax");
+  assert.equal(comNacionalidade.querySelector('select[data-k="passaporte_pais"]').value, "Brasil");
+  assert.doesNotMatch(comNacionalidade.textContent, /não veio/);
+  assert.match(comNacionalidade.textContent, /País emissor pela nacionalidade \(Brasileiro\): Brasil/);
+  assert.equal(sem.querySelector('select[data-k="passaporte_pais"]').value, "Brasil");
+  assert.match(sem.textContent, /País emissor do passaporte não veio: usei Brasil/);
+});
