@@ -114,3 +114,13 @@ test("forma do texto para o registro: sem nome, documento nem contato, mas com o
   assert.equal(formaDoTexto("Ana Souza\nGA555555\nVal. 10/10/2029\nNasc. 18/05/1989\nBrasileiro\nana.souza@hotmail.com\nCPF: 529.982.247-25"),
     "Aaa Aaaaa\nAA999999\nVal. 99/99/9999\nNasc. 99/99/9999\nBrasileiro\naaa.aaaaa@aaaaaaa.aaa\nCPF: 999.999.999-99");
 });
+
+test("lista de nomes do Censo (IBGE): nomes menos comuns também têm sexo; nome que serve para os dois fica em branco", () => {
+  const { sexoPeloNome } = globalThis.PP_LEITOR;
+  assert.equal(sexoPeloNome("Johne"), "Masculino");
+  assert.equal(sexoPeloNome("Kauã"), "Masculino");
+  assert.equal(sexoPeloNome("Ana"), "Feminino");
+  assert.equal(sexoPeloNome("Darcy"), "");
+  assert.equal(sexoPeloNome("Ariel"), "");
+  assert.ok(globalThis.NOMES_MASCULINOS.size + globalThis.NOMES_FEMININOS.size > 30000);
+});
