@@ -65,7 +65,7 @@
     .pax h3 { margin: 0 0 6px; font-size: 14px; }
     .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .grade label { display: flex; flex-direction: column; font-size: 11px; color: #52525b; gap: 2px; }
-    .grade input { padding: 6px; border: 1px solid #d4d4d8; border-radius: 6px; font-size: 13px; color: #18181b; }
+    .grade input, .grade select { width: 100%; min-width: 0; padding: 6px; border: 1px solid #d4d4d8; border-radius: 6px; font-size: 13px; color: #18181b; background: #fff; }
     .linha { display: flex; gap: 6px; align-items: center; margin-top: 8px; } .linha select { padding: 7px; border-radius: 6px; }
     .erro { background: #fee2e2; color: #991b1b; border: 2px solid #dc2626; border-radius: 10px; padding: 10px; margin-top: 10px; font-weight: 600; }
     .ok { background: #dcfce7; color: #166534; border-radius: 10px; padding: 10px; margin-top: 10px; }
