@@ -50,7 +50,7 @@ Ela segue as mesmas regras que a equipe segue à mão:
 ## Até onde ela vai
 
 Na tela "Dados dos viajantes" aparece um botão laranja, **Passageiros**, no canto de baixo. Ele abre o painel da
-extensão: você cola o texto ou as fotos e clica em **Ler dados**. Cada passageiro aparece num cartão para conferir,
+extensão: você cola o texto e clica em **Ler dados**. Cada passageiro aparece num cartão para conferir,
 com aviso amarelo no que vale olhar duas vezes e vermelho no que está faltando.
 
 Depois, **Preencher todos** preenche todos os "Informar viajante", um depois do outro, mesmo que algum dê problema.
