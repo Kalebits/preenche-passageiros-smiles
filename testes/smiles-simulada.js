@@ -143,7 +143,7 @@ function abrir(opcoes, { renderizaDeNovo, armazenamento = {}, ia = async () => (
   w.HTMLAnchorElement.prototype.click = function () { if (this.download) w.registros.push(this.download); else clicar.call(this); };
   imitarSmiles(w, { renderizaDeNovo });
   imitarBusca(w);
-  for (const f of ["nomes.js", "leitor.js", "painel.js"]) w.eval(fs.readFileSync(path.join(RAIZ, f), "utf8"));
+  for (const f of ["nomes.js", "paises.js", "leitor.js", "painel.js"]) w.eval(fs.readFileSync(path.join(RAIZ, f), "utf8"));
   return { w, d: w.document, painel: w.document.getElementById("pp-raiz").shadowRoot, guardado };
 }
 

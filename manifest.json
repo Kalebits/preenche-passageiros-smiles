@@ -17,6 +17,7 @@
       ],
       "js": [
         "nomes.js",
+        "paises.js",
         "leitor.js",
         "painel.js"
       ],

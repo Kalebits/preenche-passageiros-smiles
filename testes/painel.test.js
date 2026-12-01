@@ -73,11 +73,32 @@ test("mais passageiros que viajantes na página: recusa tudo antes de preencher"
   assert.equal(valores(p.d)[0].nome, "");
 });
 
-test("internacional sem CPF e sem nacionalidade: país emissor não vai no chute, não confirma", async () => {
+test("país emissor: sem nacionalidade vai Brasil (aviso amarelo) e confirma; é uma lista com as 256 opções da Smiles", async () => {
   const p = abrir({ internacional: true, viajantes: ["Adulto"] });
-  const r = await preencherTodos(p, "Carlos Mendez, 01/02/1980, Passaporte AB123456, validade 10/10/2030" + CONT);
-  assert.equal(r.cartoes[0].confirmado, false);
-  assert.match(r.avisos[0], /País emissor/);
+  const r = await preencherTodos(p, "Carlos Mendez, 01/02/1980, Passaporte AB123456, validade 10/10/2030" + CONT, {
+    antes: (painel) => {
+      const sel = painel.querySelector('.pax select[data-k="passaporte_pais"]');
+      assert.ok(sel, "país emissor é uma lista");
+      assert.equal(sel.options.length, 257); // "escolha…" + 256 países
+      assert.equal(sel.value, "Brasil");
+      assert.match(painel.querySelector(".pax").textContent, /País emissor do passaporte não veio: usei Brasil/);
+    },
+  });
+  assert.equal(r.cartoes[0].pais, "Brasil");
+  assert.ok(r.cartoes[0].confirmado, JSON.stringify(r.avisos));
+});
+
+test("país emissor trocado na lista do painel é o que vai para a Smiles", async () => {
+  const p = abrir({ internacional: true, viajantes: ["Adulto"] });
+  const r = await preencherTodos(p, "Carlos Mendez, 01/02/1980, Passaporte AB123456, validade 10/10/2030\nNacionalidade: Marciana" + CONT, {
+    antes: (painel) => {
+      const sel = painel.querySelector('.pax select[data-k="passaporte_pais"]');
+      assert.equal(sel.value, ""); // nacionalidade que não existe: fica para escolher
+      sel.value = "Grã-Bretanha (Reino Unido, UK)";
+    },
+  });
+  assert.equal(r.cartoes[0].pais, "Grã-Bretanha (Reino Unido, UK)");
+  assert.ok(r.cartoes[0].confirmado, JSON.stringify(r.avisos));
 });
 
 test("nascimento inválido vindo da IA (ano com 2 números, número em vez de texto) é recusado, não vira bebê", async () => {

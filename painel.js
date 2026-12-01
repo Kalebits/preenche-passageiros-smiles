@@ -23,7 +23,7 @@
   }
 
   // ---------- regras dos dados e leitura do texto: leitor.js ----------
-  const { semAcento, digitos, telefone, dividirNome, lerTextoLocal, problemasDoTexto } = globalThis.PP_LEITOR;
+  const { semAcento, digitos, telefone, dividirNome, lerTextoLocal, problemasDoTexto, paisDaNacionalidade } = globalThis.PP_LEITOR;
 
   // ---------- preencher a página ----------
   const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -249,20 +249,16 @@
 
 
   const internacional = telaInternacional;
-  // País emissor do passaporte que não veio: pela nacionalidade; sem ela, Brasil (aviso "confira").
-  const PAISES = { brasileira: "Brasil", brasileiro: "Brasil", americana: "Estados Unidos", americano: "Estados Unidos",
-    argentina: "Argentina", argentino: "Argentina", venezuelana: "Venezuela", venezuelano: "Venezuela",
-    portuguesa: "Portugal", portugues: "Portugal", colombiana: "Colômbia", colombiano: "Colômbia",
-    paraguaia: "Paraguai", paraguaio: "Paraguai", uruguaia: "Uruguai", uruguaio: "Uruguai", chilena: "Chile",
-    chileno: "Chile", peruana: "Peru", peruano: "Peru", boliviana: "Bolívia", boliviano: "Bolívia",
-    italiana: "Itália", italiano: "Itália", espanhola: "Espanha", espanhol: "Espanha", francesa: "França",
-    frances: "França", alema: "Alemanha", alemao: "Alemanha", cubana: "Cuba", cubano: "Cuba", haitiana: "Haiti", haitiano: "Haiti" };
-  // Sem nacionalidade: Brasil SÓ se a pessoa tem CPF (brasileira), com aviso. Sem CPF, fica vazio e não confirma:
-  // um passaporte estrangeiro nunca vai como emitido pelo Brasil no chute.
+  // País emissor: sempre um nome da lista da Smiles (paises.js). Veio escrito ("País: Brasil"): o da lista que bate.
+  // Não veio: pela nacionalidade; sem nacionalidade, Brasil (a maioria), com aviso amarelo. Nacionalidade que não
+  // conhecemos: fica em branco para escolher na lista.
+  const PAISES_SMILES = globalThis.PP_PAISES || [];
+  const paisDaLista = (nome) => PAISES_SMILES.find((x) => norm(x) === norm(nome)) || PAISES_SMILES.find((x) => norm(x).startsWith(norm(nome) + " (")) || "";
   function completarPais(p) {
-    if (!p.passaporte || p.passaporte_pais) return;
+    if (!p.passaporte) return;
+    if (p.passaporte_pais) { p.passaporte_pais = paisDaLista(p.passaporte_pais); return; }
     const nac = (p.nacionalidade || "").trim();
-    p.passaporte_pais = PAISES[semAcento(nac).toLowerCase()] || nac || (digitos(p.cpf).length === 11 ? "Brasil" : "");
+    p.passaporte_pais = nac ? paisDaLista(paisDaNacionalidade(nac)) : "Brasil";
     p.pais_deduzido = !!p.passaporte_pais;
   }
   // Contato padrão da emissão (opções da extensão): vale para quem veio sem e-mail/telefone. Lido pelo service worker:
@@ -300,7 +296,7 @@
     caixa.className = "pax";
     caixa.dataset.sobrenomeInformado = p.sobrenome_informado ? "1" : "";
     const pais = p.pais_deduzido ? `<div class="atencao">País emissor do passaporte não veio: usei ${esc(p.passaporte_pais)}. Confira.</div>`
-      : p.passaporte && !p.passaporte_pais ? `<div class="erro">País emissor do passaporte não veio (e a pessoa não tem CPF): escreva no campo "País emissor".</div>` : "";
+      : p.passaporte && !p.passaporte_pais ? `<div class="erro">País emissor: não conheço a nacionalidade informada. Escolha o país na lista "País emissor".</div>` : "";
     const nasc = p.nascimento && !nascimentoValido(p.nascimento) ? `<div class="erro">Data de nascimento estranha (${esc(p.nascimento)}): use DD/MM/AAAA, ano com 4 números.</div>` : "";
     const genero = !p.sexo ? `<div class="erro">Gênero desconhecido: não deu para saber pelo nome. Escolha na lista "Sexo".</div>`
       : p.sexo_origem === "nome" ? `<div class="atencao">Gênero deduzido pelo nome (${esc(p.sexo)}): confira.</div>` : "";
@@ -309,8 +305,10 @@
       <div class="res"></div>`;
     for (const [k, rotulo] of CAMPOS) {
       const l = document.createElement("label");
-      const inp = document.createElement(k === "sexo" ? "select" : "input");
-      if (k === "sexo") inp.append(...["", "Feminino", "Masculino"].map((v) => new Option(v || "escolha…", v)));
+      // Gênero e país emissor: só as opções da lista da Smiles (nada escrito à mão que ela não aceite).
+      const opcoesDaLista = k === "sexo" ? ["Feminino", "Masculino"] : k === "passaporte_pais" ? PAISES_SMILES : null;
+      const inp = document.createElement(opcoesDaLista ? "select" : "input");
+      if (opcoesDaLista) inp.append(...["", ...opcoesDaLista].map((v) => new Option(v || "escolha…", v)));
       inp.value = p[k] || ""; inp.dataset.k = k;
       if (k === "sobrenome") inp.addEventListener("input", () => { caixa.dataset.sobrenomeInformado = "1"; });
       l.append(rotulo, inp);
