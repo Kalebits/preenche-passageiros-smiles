@@ -47,3 +47,12 @@ test("servidor: repassa ao OpenBot assinado; recusa sem passar adiante o que nã
   assert.equal((await pedir({ versao: "0.4", evento: "x", registro: REGISTRO }, "https://site-qualquer.com")).status, 403);
   assert.equal(enviados.length, 1);
 });
+
+test("servidor sem a senha da rotina configurada: responde 503 com mensagem, não quebra", async () => {
+  const { default: servidor } = await import("../avisos/worker.mjs");
+  const r = await servidor.fetch(new Request("https://avisos.exemplo/aviso", { method: "POST",
+    headers: { "content-type": "application/json", origin: "chrome-extension://abcdefghijklmnopabcdefghijklmnop" },
+    body: JSON.stringify({ versao: "0.4", evento: "x", registro: REGISTRO }) }), { OPENBOT_URL: "https://x" });
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).erro, /ainda não está configurado/);
+});

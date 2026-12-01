@@ -94,8 +94,22 @@ extensões. O passo a passo completo, para mandar para quem for instalar, está 
   do Gemini, o Google pode usar o conteúdo enviado para melhorar os produtos dele.** Use só com a ciência de quem é
   dono dos dados.
 - A chave fica só no seu navegador (`chrome.storage.local`). Nunca compartilhe a sua chave.
-- O registro do "Preencher todos" (em Downloads) não tem dados pessoais.
+- O registro (em Downloads, a cada leitura que falha, erro da IA e preenchimento) não tem dados pessoais: o texto colado aparece só como forma (letras viram A, números viram 9).
+- **Avisar o erro:** só quando você clica. Manda esse mesmo registro e um comentário curto para o servidor dos avisos (`avisos/`, na Cloudflare), que recusa o que parecer dado pessoal e repassa para quem mantém a extensão.
 - A extensão só roda em `smiles.com.br` e só fala com a IA que você escolheu.
+
+## Como o código está organizado
+
+| Arquivo | O que faz |
+|---|---|
+| `leitor.js` | Lê o texto colado e separa os passageiros |
+| `regras.js` | Regras de negócio: idade, documento, país emissor, lugares, o que impede preencher |
+| `smiles.js` | Tudo o que depende da página da Smiles (campos, listas, busca) |
+| `registro.js` | Diário sem dados pessoais |
+| `guardados.js` | Passageiros guardados na memória do navegador |
+| `painel.js` | A tela do painel |
+| `ia.js`, `background.js` | IA à escolha e service worker |
+| `avisos/` | Servidor dos avisos de erro (Cloudflare Worker) |
 
 ## Testes
 

@@ -10,19 +10,28 @@ const cors = (o) => ({ "access-control-allow-origin": o, "access-control-allow-m
 const resposta = (status, corpo, o) => new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json", ...(o ? cors(o) : {}) } });
 
 export default {
+  // Qualquer falha inesperada vira 500 com o motivo (sem o conteúdo do aviso), em vez de derrubar o Worker.
+  async fetch(req, env) {
+    try { return await atender(req, env); } catch (e) { return resposta(500, { erro: `falha interna: ${e?.message || e}` }); }
+  },
+};
+
+const servidor = {
   async fetch(req, env) {
     const origem = req.headers.get("origin");
     if (!origemOk(origem)) return resposta(403, { erro: "origem não permitida" });
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origem) });
     if (req.method !== "POST" || new URL(req.url).pathname !== "/aviso") return resposta(404, { erro: "não encontrado" }, origem);
     if (env.LIMITE) {
-      const { success } = await env.LIMITE.limit({ key: req.headers.get("cf-connecting-ip") || "?" });
-      if (!success) return resposta(429, { erro: "muitos avisos seguidos; tente daqui a pouco" }, origem);
+      // Falha do próprio limitador não pode derrubar o aviso: segue sem limite.
+      const r = await env.LIMITE.limit({ key: req.headers.get("cf-connecting-ip") || "?" }).catch(() => ({ success: true }));
+      if (!r.success) return resposta(429, { erro: "muitos avisos seguidos; tente daqui a pouco" }, origem);
     }
     const aviso = await req.json().catch(() => null);
     const problema = conferirAviso(aviso);
     if (problema) return resposta(400, { erro: problema }, origem);
 
+    if (!env.OPENBOT_URL || !env.OPENBOT_SECRET) return resposta(503, { erro: "o servidor dos avisos ainda não está configurado; mande o arquivo do registro" }, origem);
     const corpo = JSON.stringify({ type: "erro-preenche", occurredAt: new Date().toISOString(), data: {
       versao: String(aviso.versao || "").slice(0, 20), evento: String(aviso.evento || "").slice(0, 200),
       registro: String(aviso.registro), comentario: String(aviso.comentario || "") } });
@@ -36,3 +45,4 @@ export default {
     return resposta(r.status === 503 ? 503 : 502, { erro: r.status === 503 ? "o OpenBot está desligado agora; tente mais tarde" : `OpenBot respondeu ${r.status}` }, origem);
   },
 };
+const atender = (req, env) => servidor.fetch(req, env);
