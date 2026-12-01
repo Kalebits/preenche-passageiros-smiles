@@ -11,7 +11,7 @@ function carregar() {
   const ev = (nome) => ({ addListener: (f) => { ouvintes[nome] = f; } });
   const chrome = {
     runtime: { getManifest: () => ({ version: "teste" }), onMessage: ev("msg"), onStartup: ev("startup"), onInstalled: ev("instalou"), openOptionsPage() {} },
-    action: { onClicked: ev("acao") }, alarms: { create: (n, o) => alarmes.push([n, o]), onAlarm: ev("alarme") },
+    action: { onClicked: ev("acao") }, alarms: { create: (n, o) => { if (n !== "ver-atualizacao") alarmes.push([n, o]); }, onAlarm: ev("alarme") },
     storage: {
       local: { get: async (ch) => Object.fromEntries([].concat(ch).map((k) => [k, local[k]])), setAccessLevel: (o) => { acessos.local = o.accessLevel; } },
       session: { remove: async (k) => { delete session[k]; }, setAccessLevel: (o) => { acessos.session = o.accessLevel; } },
@@ -56,4 +56,37 @@ test("Avisar o erro: manda o registro para o servidor dos avisos; sem endereço 
   assert.equal(r.ok, true);
   assert.equal(enviados[0].url, "https://avisos.exemplo/aviso");
   assert.deepEqual(JSON.parse(enviados[0].op.body), { versao: "teste", evento: "Leitura", registro: "linhas do registro", comentario: "nome trocado" });
+});
+
+// Atualização automática: o atualizador do Windows troca os arquivos da pasta; a extensão percebe pelo manifest.json
+// do disco e se recarrega quando ninguém está usando a Smiles.
+function comAtualizacao({ versaoNoDisco, ocioso, abasSmiles }) {
+  const b = carregar();
+  const chamadas = { reload: 0 };
+  b.ctx.fetch = async () => ({ ok: true, json: async () => ({ version: versaoNoDisco }) });
+  b.ctx.chrome.runtime.getURL = (p) => `chrome-extension://teste/${p}`;
+  b.ctx.chrome.runtime.reload = () => { chamadas.reload++; };
+  b.ctx.chrome.idle = { queryState: async () => (ocioso ? "idle" : "active") };
+  b.ctx.chrome.tabs = { query: async () => Array.from({ length: abasSmiles }, () => ({})) };
+  return { b, chamadas };
+}
+
+test("atualização: versão nova no disco e ninguém usando a Smiles -> recarrega sozinha", async () => {
+  const { b, chamadas } = comAtualizacao({ versaoNoDisco: "9.9", ocioso: false, abasSmiles: 0 });
+  assert.equal(await b.ctx.verAtualizacao(), "recarregou");
+  assert.equal(chamadas.reload, 1);
+});
+
+test("atualização: Smiles aberta e pessoa trabalhando -> espera; parada -> recarrega", async () => {
+  const ativo = comAtualizacao({ versaoNoDisco: "9.9", ocioso: false, abasSmiles: 1 });
+  assert.equal(await ativo.b.ctx.verAtualizacao(), "esperando");
+  assert.equal(ativo.chamadas.reload, 0);
+  const parado = comAtualizacao({ versaoNoDisco: "9.9", ocioso: true, abasSmiles: 1 });
+  assert.equal(await parado.b.ctx.verAtualizacao(), "recarregou");
+});
+
+test("atualização: mesma versão no disco -> nada", async () => {
+  const { b, chamadas } = comAtualizacao({ versaoNoDisco: "teste", ocioso: true, abasSmiles: 0 });
+  assert.equal(await b.ctx.verAtualizacao(), "igual");
+  assert.equal(chamadas.reload, 0);
 });

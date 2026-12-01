@@ -26,7 +26,26 @@ chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
 });
 
 // Prazo de 3 horas dos passageiros guardados: apaga mesmo que ninguém abra o painel de novo.
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "apagar-passageiros") chrome.storage.session.remove("pp_guardados"); });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "apagar-passageiros") chrome.storage.session.remove("pp_guardados");
+  if (a.name === "ver-atualizacao") verAtualizacao();
+});
+
+// Atualização automática (sem a loja do Chrome): o atualizador do Windows (pasta atualizador/) baixa a versão nova
+// e troca os arquivos da pasta da extensão. Aqui a extensão compara o manifest.json do DISCO com a versão que está
+// rodando e, se mudou, se recarrega — só quando ninguém está usando a Smiles (nenhuma aba aberta, ou o computador
+// parado há 2 minutos), para não interromper um preenchimento. Nenhum código vem da internet: só os arquivos da pasta.
+async function verAtualizacao() {
+  const disco = await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+  if (!disco?.version || disco.version === chrome.runtime.getManifest().version) return "igual";
+  // Sem conseguir ver as abas (null), vale como "pode ter Smiles aberta": só recarrega com o computador parado.
+  const abas = await chrome.tabs.query({ url: "https://*.smiles.com.br/*" }).catch(() => null);
+  const parado = (await chrome.idle.queryState(120).catch(() => "active")) !== "active";
+  if ((abas === null || abas.length) && !parado) return "esperando";
+  chrome.runtime.reload();
+  return "recarregou";
+}
+chrome.alarms.create("ver-atualizacao", { periodInMinutes: 10 });
 
 // "Avisar o erro": manda o registro (sem dados pessoais) e o comentário para o servidor dos avisos, que confere,
 // assina e repassa para a rotina do OpenBot. A senha da rotina NUNCA fica na extensão.

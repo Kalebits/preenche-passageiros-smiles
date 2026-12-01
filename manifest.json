@@ -5,7 +5,8 @@
   "description": "Cole o texto dos passageiros como o cliente mandou: ela lê no navegador e preenche a tela de viajantes da Smiles.",
   "permissions": [
     "storage",
-    "alarms"
+    "alarms",
+    "idle"
   ],
   "background": {
     "service_worker": "background.js"

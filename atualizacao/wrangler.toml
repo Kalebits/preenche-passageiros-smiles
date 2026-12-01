@@ -1,0 +1,7 @@
+# Servidor das atualizacoes da extensao (so arquivos estaticos: versao.json, o ZIP e os scripts do atualizador).
+# Gerar e publicar: node ferramentas/publicar-atualizacao.js  (publica so o que esta no ultimo commit)
+name = "preenche-passageiros-atualizacao"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./publicar"
