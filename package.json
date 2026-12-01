@@ -1,0 +1,7 @@
+{
+  "name": "preenche-passageiros-testes",
+  "private": true,
+  "description": "Só para os testes (node --test). A extensão não usa nada daqui.",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "jsdom": "^26.0.0" }
+}
