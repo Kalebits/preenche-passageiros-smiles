@@ -114,12 +114,20 @@ test("nascimento inválido vindo da IA (ano com 2 números, número em vez de te
 
 const textoDoRegistro = (p, i = -1) => new Promise((ok) => { const r = p.w.registros.at(i); if (!r) return ok("");
   const f = new p.w.FileReader(); f.onload = () => ok(f.result); f.readAsText(r.arquivo); });
+const espera = (ms = 50) => new Promise((r) => setTimeout(r, ms));
+// O registro NÃO baixa sozinho: fica no painel (caixa .aviso-erro) e só vira arquivo se a pessoa clicar em "baixar".
+async function baixarDoPainel(p, caixa) {
+  assert.equal(p.w.registros.length, 0, "nenhum arquivo baixado sozinho");
+  [...caixa.querySelectorAll("button")].find((b) => /baixar/i.test(b.textContent)).click();
+  await esperarAte(() => p.w.registros.length === 1);
+  return textoDoRegistro(p);
+}
 
-test("leitura que falha gera registro em Downloads com a forma do texto, sem dados pessoais", async () => {
+test("leitura que falha: registro fica no painel (sem baixar nada) com a forma do texto, sem dados pessoais", async () => {
   const p = abrir({ viajantes: ["Adulto"] });
-  await ler(p, "Ana Souza\nGA555555\nVal. 10/10/2029\nana.souza@hotmail.com");
-  await esperarAte(() => p.w.registros.length);
-  const t = await textoDoRegistro(p);
+  const painel = await ler(p, "Ana Souza\nGA555555\nVal. 10/10/2029\nana.souza@hotmail.com");
+  await espera();
+  const t = await baixarDoPainel(p, painel.querySelector(".aviso-erro"));
   assert.match(p.w.registros[0].nome, /^preenche-passageiros-registro-/);
   assert.match(t, /Leitura no navegador não conseguiu ler tudo/);
   assert.match(t, /Passageiro 1: falta a data de nascimento/);
@@ -127,25 +135,34 @@ test("leitura que falha gera registro em Downloads com a forma do texto, sem dad
   assert.doesNotMatch(t, /Ana|Souza|GA555555|hotmail|2029/);
 });
 
-test("erro da IA gera registro com a mensagem do erro", async () => {
+test("erro da IA: registro com a mensagem do erro, sem baixar nada", async () => {
   const p = abrir({ viajantes: ["Adulto"] }, { ia: async () => ({ erro: "Erro da IA (400): max_tokens: too large." }) });
   const painel = await ler(p, "Ana Souza 12 03 85");
   [...painel.querySelectorAll(".saida button")].find((b) => /Ler com IA/.test(b.textContent)).click();
-  await esperarAte(() => p.w.registros.length === 2);
-  const t = await textoDoRegistro(p);
+  await esperarAte(() => /max_tokens/.test(painel.querySelector(".saida").textContent));
+  const t = await baixarDoPainel(p, painel.querySelector(".aviso-erro"));
   assert.match(t, /Erro na leitura com IA: Erro da IA \(400\): max_tokens: too large/);
   assert.doesNotMatch(t, /Ana|Souza/);
 });
 
-test("Preencher de um passageiro só também gera registro", async () => {
+test("Preencher de um passageiro: registro no cartão, sem baixar nada", async () => {
   const p = abrir({ viajantes: ["Adulto"] });
   const painel = await ler(p, "Ana Paula Souza, 529.982.247-25, 12/03/1985" + CONT);
   [...painel.querySelector(".pax").querySelectorAll("button")].find((b) => b.textContent === "Preencher").click();
-  await esperarAte(() => p.w.registros.length);
-  const t = await textoDoRegistro(p);
+  await esperarAte(() => painel.querySelector(".pax .aviso-erro"));
+  const t = await baixarDoPainel(p, painel.querySelector(".pax .aviso-erro"));
   assert.match(t, /Preencher \(um passageiro\)/);
   assert.match(t, /Tipo de documento "Outro Documento Oficial": escolhido/);
   assert.doesNotMatch(t, /Ana|Souza|52998224725/);
+});
+
+test("Preencher todos: nenhum arquivo baixado", async () => {
+  const p = abrir({ viajantes: ["Adulto"] });
+  const r = await preencherTodos(p, "Ana Paula Souza, 529.982.247-25, 12/03/1985" + CONT);
+  assert.ok(r.cartoes[0].confirmado);
+  await espera();
+  assert.equal(p.w.registros.length, 0);
+  assert.ok(p.painel.querySelector(".saida .aviso-erro"), "o Avisar o erro continua no painel");
 });
 
 test("botão Avisar o erro: manda o mesmo registro (sem dados pessoais) e o comentário", async () => {

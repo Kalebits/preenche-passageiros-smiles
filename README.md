@@ -94,7 +94,7 @@ extensões. O passo a passo completo, para mandar para quem for instalar, está 
   do Gemini, o Google pode usar o conteúdo enviado para melhorar os produtos dele.** Use só com a ciência de quem é
   dono dos dados.
 - A chave fica só no seu navegador (`chrome.storage.local`). Nunca compartilhe a sua chave.
-- O registro (em Downloads, a cada leitura que falha, erro da IA e preenchimento) não tem dados pessoais: o texto colado aparece só como forma (letras viram A, números viram 9).
+- O registro de cada ação (leitura que falha, erro da IA, preenchimento) fica só no painel, sem dados pessoais: o texto colado aparece só como forma (letras viram A, números viram 9). Nada é baixado sozinho; arquivo só se você clicar em "baixar o registro".
 - **Avisar o erro:** só quando você clica. Manda esse mesmo registro e um comentário curto para o servidor dos avisos (`avisos/`, na Cloudflare), que recusa o que parecer dado pessoal e repassa para quem mantém a extensão.
 - A extensão só roda em `smiles.com.br` e só fala com a IA que você escolheu.
 

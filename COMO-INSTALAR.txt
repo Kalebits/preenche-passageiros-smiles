@@ -93,11 +93,11 @@ QUANDO CHEGAR UMA VERSÃO NOVA
 
 SE DER ERRO
 ===========
-- Cada "Preencher todos" salva em Downloads um arquivo
-  "preenche-passageiros-registro-AAAA-MM-DD-HHMM.txt".
-  Ele NÃO tem dados pessoais. Embaixo dele aparece o botão "Avisar o erro": clique
-  (e, se quiser, escreva o que deu errado, sem dados do cliente) que o aviso chega
-  direto para quem cuida da extensão. Se não der para avisar, mande o arquivo.
+- Depois de cada leitura que falha e de cada preenchimento, o painel mostra o botão
+  "Avisar o erro": clique (e, se quiser, escreva o que deu errado, sem dados do
+  cliente) e o aviso chega direto para quem cuida da extensão. Vai só o registro da
+  ação, SEM dados pessoais. Nada é baixado no computador; se não houver internet,
+  use "baixar o registro" e mande o arquivo.
 - "IA sobrecarregada": espere um minuto e tente de novo.
 - "Acabou a cota da sua chave": espere algumas horas ou arrume o texto à mão.
 - Antivírus reclamou ao baixar (ex.: "JS:LockyDownloader"): é um alarme por ser

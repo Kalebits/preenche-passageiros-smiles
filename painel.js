@@ -7,16 +7,17 @@
   const R = globalThis.PP_REGRAS, S = globalThis.PP_SMILES, G = globalThis.PP_GUARDADOS, REG = globalThis.PP_REGISTRO;
   const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-  // Registro em andamento (nenhum fora de uma ação). Cada ação começa um e fecha no fim (arquivo em Downloads).
+  // Registro em andamento (nenhum fora de uma ação). Cada ação começa um e fecha no fim. Ele fica SÓ no painel:
+  // nada é baixado sozinho (arquivo só se a pessoa clicar em "baixar o registro").
   let registro = REG.nenhum;
   const comecarRegistro = (evento) => { registro = REG.novo(evento, $("textarea")?.value || ""); };
-  // Fecha o registro (arquivo em Downloads) e devolve o que o "Avisar o erro" manda: o mesmo texto do arquivo.
-  const fecharRegistro = () => { const r = registro, nome = r.fechar(); registro = REG.nenhum; return { nome, evento: r.evento, texto: r.linhas().join("\n") }; };
-  // Nota do registro + "Avisar o erro" (manda o mesmo registro, sem dados pessoais, e um comentário opcional).
-  function notaRegistro({ nome, evento, texto }) {
+  const fecharRegistro = () => { const r = registro; registro = REG.nenhum; return { evento: r.evento, linhas: r.linhas() }; };
+  // "Avisar o erro" (manda o registro desta ação, sem dados pessoais, e um comentário opcional) + "baixar o registro".
+  function notaRegistro({ evento, linhas }) {
+    const texto = linhas.join("\n");
     const caixa = document.createElement("div");
     caixa.className = "aviso-erro";
-    caixa.append(aviso("nota", `Registro salvo em Downloads: ${nome}. Não tem dados pessoais.`));
+    caixa.append(aviso("nota", "Deu algo errado? Avise abaixo: vai o registro desta ação, sem dados pessoais."));
     const comentario = Object.assign(document.createElement("input"), { maxLength: 300,
       placeholder: "O que deu errado? (opcional; não escreva dados do cliente)" });
     comentario.style.cssText = "width:100%;margin-top:6px;padding:6px;border:1px solid #d4d4d8;border-radius:6px;font-size:12px";
@@ -30,7 +31,11 @@
       res.classList.add("resultado-aviso");
       caixa.append(res);
     };
-    caixa.append(comentario, botao);
+    // Arquivo só se a pessoa pedir (por exemplo, sem internet, para mandar à mão).
+    const baixar = Object.assign(document.createElement("button"), { textContent: "baixar o registro (arquivo .txt)" });
+    baixar.style.cssText = "margin-top:4px;border:0;background:none;color:#71717a;text-decoration:underline;font-size:11px;cursor:pointer";
+    baixar.onclick = () => REG.baixar(linhas);
+    caixa.append(comentario, botao, baixar);
     return caixa;
   }
 

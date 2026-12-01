@@ -2,7 +2,7 @@
 // pessoal, assina com a senha da rotina do OpenBot (que fica SÓ aqui, como segredo do Worker) e repassa.
 // Segredos/variáveis do Worker: OPENBOT_URL (endereço da rotina) e OPENBOT_SECRET (senha de assinatura).
 // Opcional: LIMITE (binding de rate limit da Cloudflare) para segurar excesso de avisos por endereço.
-import { conferirAviso, assinar } from "./conferir.mjs";
+import { limparAviso, assinar } from "./conferir.mjs";
 
 // Só aceita pedido vindo de uma extensão do Chrome/Edge (a extensão não manda cookie nem senha nenhuma).
 const origemOk = (o) => /^chrome-extension:\/\/[a-p]{32}$/.test(o || "");
@@ -28,13 +28,13 @@ const servidor = {
       if (!r.success) return resposta(429, { erro: "muitos avisos seguidos; tente daqui a pouco" }, origem);
     }
     const aviso = await req.json().catch(() => null);
-    const problema = conferirAviso(aviso);
-    if (problema) return resposta(400, { erro: problema }, origem);
+    const limpo = limparAviso(aviso);
+    if (limpo.erro) return resposta(400, { erro: limpo.erro }, origem);
 
-    if (!env.OPENBOT_URL || !env.OPENBOT_SECRET) return resposta(503, { erro: "o servidor dos avisos ainda não está configurado; mande o arquivo do registro" }, origem);
+    if (!env.OPENBOT_URL || !env.OPENBOT_SECRET) return resposta(503, { erro: "o servidor dos avisos ainda não está configurado; use “baixar o registro” e mande o arquivo" }, origem);
     const corpo = JSON.stringify({ type: "erro-preenche", occurredAt: new Date().toISOString(), data: {
       versao: String(aviso.versao || "").slice(0, 20), evento: String(aviso.evento || "").slice(0, 200),
-      registro: String(aviso.registro), comentario: String(aviso.comentario || "") } });
+      registro: limpo.registro, comentario: limpo.comentario } });
     const timestamp = String(Math.floor(Date.now() / 1000)), id = `aviso-${crypto.randomUUID()}`;
     const r = await fetch(env.OPENBOT_URL, { method: "POST", body: corpo, headers: {
       "content-type": "application/json", "x-openbot-timestamp": timestamp, "x-openbot-delivery-id": id,

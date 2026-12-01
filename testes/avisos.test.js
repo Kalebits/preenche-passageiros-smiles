@@ -10,14 +10,18 @@ const REGISTRO = [
   "  | Aaa Aaaaa", "  | AA999999", "  | Val. 99/99/9999", "  | aaa.aaaaa@aaaaaaa.aaa",
   "12:00:00    Passageiro 1: falta a data de nascimento (DD/MM/AAAA, ano com 4 números)"].join("\n");
 
-test("aceita um registro mascarado e recusa o que tiver cara de dado pessoal", async () => {
-  const { conferirAviso } = await import("../avisos/conferir.mjs");
-  assert.equal(conferirAviso({ versao: "0.4", evento: "Leitura", registro: REGISTRO, comentario: "o nome foi para o sobrenome" }), "");
-  assert.match(conferirAviso({ versao: "0.4", evento: "x", registro: REGISTRO + "\n  | 529.982.247-25" }), /números que parecem documento/);
-  assert.match(conferirAviso({ versao: "0.4", evento: "x", registro: REGISTRO + "\nana.souza@hotmail.com" }), /e-mail/);
-  assert.match(conferirAviso({ versao: "0.4", evento: "x", registro: REGISTRO, comentario: "CPF dela é 52998224725" }), /comentário/);
-  assert.match(conferirAviso({ versao: "0.4", evento: "x", registro: "qualquer coisa" }), /não parece um registro/);
-  assert.match(conferirAviso({ versao: "0.4", evento: "x", registro: REGISTRO + "x".repeat(30000) }), /grande/);
+test("aviso sempre passa: número ou e-mail que escapou da máscara é mascarado aqui, não recusado", async () => {
+  const { limparAviso } = await import("../avisos/conferir.mjs");
+  // caso real: telefone mascarado no fim de uma linha + hora na linha seguinte parecia um número longo
+  const real = REGISTRO.replace("  | Val. 99/99/9999", "  | (99) 99999-9999\n12:40:18  Voo: nacional | passageiros lidos: 1");
+  assert.equal(limparAviso({ registro: real }).erro, "");
+  assert.equal(limparAviso({ registro: real }).registro, real);
+  const vazou = limparAviso({ registro: REGISTRO + "\n  | 529.982.247-25\nana.souza@hotmail.com", comentario: "CPF dela é 52998224725, ana@x.com" });
+  assert.equal(vazou.erro, "");
+  assert.doesNotMatch(vazou.registro + vazou.comentario, /529|ana\.souza|hotmail|ana@x/);
+  assert.match(vazou.registro, /999\.999\.999-99/);
+  assert.match(limparAviso({ registro: "qualquer coisa" }).erro, /não parece um registro/);
+  assert.equal(limparAviso({ registro: REGISTRO + "x".repeat(30000) }).registro.length <= 20000, true);
 });
 
 test("assinatura igual à que o OpenBot confere: HMAC-SHA256 de 'timestamp.id.corpo'", async () => {
@@ -43,9 +47,11 @@ test("servidor: repassa ao OpenBot assinado; recusa sem passar adiante o que nã
   const h = op.headers;
   const esperado = crypto.createHmac("sha256", "segredo-de-teste").update(`${h["x-openbot-timestamp"]}.${h["x-openbot-delivery-id"]}.${op.body}`).digest("hex");
   assert.equal(h["x-openbot-signature"], `sha256=${esperado}`);
-  assert.equal((await pedir({ versao: "0.4", evento: "x", registro: REGISTRO + "\n52998224725" })).status, 400);
+  assert.equal((await pedir({ versao: "0.4", evento: "x", registro: REGISTRO + "\n52998224725" })).status, 202);
+  assert.doesNotMatch(enviados[1].op.body, /52998224725/);
+  assert.equal((await pedir({ versao: "0.4", evento: "x", registro: "não é registro" })).status, 400);
   assert.equal((await pedir({ versao: "0.4", evento: "x", registro: REGISTRO }, "https://site-qualquer.com")).status, 403);
-  assert.equal(enviados.length, 1);
+  assert.equal(enviados.length, 2);
 });
 
 test("servidor sem a senha da rotina configurada: responde 503 com mensagem, não quebra", async () => {

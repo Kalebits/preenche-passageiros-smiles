@@ -32,13 +32,13 @@ chrome.alarms.onAlarm.addListener((a) => { if (a.name === "apagar-passageiros") 
 // assina e repassa para a rotina do OpenBot. A senha da rotina NUNCA fica na extensão.
 async function avisar({ evento, registro, comentario }) {
   const url = globalThis.PP_CONFIG?.avisosUrl;
-  if (!url) return { erro: "O aviso automático ainda não está ligado: mande o arquivo do registro (em Downloads) para quem cuida da extensão." };
+  if (!url) return { erro: "O aviso automático ainda não está ligado: clique em “baixar o registro” e mande o arquivo para quem cuida da extensão." };
   const r = await fetch(`${url}/aviso`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ versao: chrome.runtime.getManifest().version, evento, registro, comentario: comentario || "" }) }).catch(() => null);
-  if (!r) return { erro: "Sem internet para avisar agora. Tente de novo ou mande o arquivo do registro." };
+  if (!r) return { erro: "Sem internet para avisar agora. Tente de novo, ou clique em “baixar o registro” e mande o arquivo." };
   if (r.ok) return { ok: true };
   const corpo = await r.json().catch(() => ({}));
-  return { erro: `Não deu para avisar: ${corpo.erro || `erro ${r.status}`}. Mande o arquivo do registro.` };
+  return { erro: `Não deu para avisar: ${corpo.erro || `erro ${r.status}`}. Clique em “baixar o registro” e mande o arquivo.` };
 }
 
 // { ia, chave, modelo }: a IA escolhida e a chave dela. Versões antigas guardavam só "chave" (do Gemini).

@@ -1,7 +1,8 @@
 // Registro (diário) de cada leitura que falha, erro da IA e preenchimento. Vai para quem mantém a extensão: SEM dados
 // pessoais. Valores aparecem só como "preenchido"/"sem dado"; entram as opções escolhidas (tipo de documento, gênero),
 // os tipos dos viajantes, os erros e a FORMA do texto colado (letras viram A/a e números 9; só os rótulos ficam).
-// Interface: PP_REGISTRO.novo(evento, textoColado) -> { anotar(texto), linhas(), fechar() -> nome do arquivo }.
+// Interface: PP_REGISTRO.novo(evento, textoColado) -> { evento, anotar(texto), linhas() }; PP_REGISTRO.baixar(linhas)
+// salva um arquivo em Downloads (SÓ quando a pessoa clica em "baixar": nada é baixado sozinho).
 (() => {
   const hora = () => new Date().toLocaleTimeString("pt-BR");
   const tem = (v) => (v ? "preenchido" : "sem dado");
@@ -14,7 +15,7 @@
     const texto = (textoColado || "").trim();
     if (texto) linhas.push("Forma do texto colado (letras = A/a, números = 9; só os rótulos ficam):",
       ...globalThis.PP_LEITOR.formaDoTexto(texto).split("\n").map((l) => `  | ${l}`));
-    return { evento, anotar, linhas: () => [...linhas], fechar: () => baixar(linhas) };
+    return { evento, anotar, linhas: () => [...linhas] };
   }
 
   // Salva em Downloads: preenche-passageiros-registro-AAAA-MM-DD-HHMMSS.txt (horário local).
@@ -30,7 +31,7 @@
   }
 
   // Para quando ninguém começou um registro: anota em lugar nenhum.
-  const nenhum = { anotar() {}, linhas: () => [], fechar: () => "" };
+  const nenhum = { evento: "", anotar() {}, linhas: () => [] };
 
-  globalThis.PP_REGISTRO = { novo, nenhum, tem };
+  globalThis.PP_REGISTRO = { novo, nenhum, tem, baixar };
 })();
