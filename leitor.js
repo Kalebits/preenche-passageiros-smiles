@@ -49,7 +49,7 @@
     const achados = [];
     let resto = parte
       // "válido até 10/10/2030", "validade: ...", "vencimento ...": validade do passaporte, NUNCA o nascimento.
-      .replace(/(?:v[aá]lid[oa]s?|validade|vencimento|vence|venc\.?|expira\w*)\s*(?:at[eé]|em)?\s*[:=-]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/gi,
+      .replace(/(?:v[aá]lid[oa]s?|validade|\bval\b\.?|vencimento|vence|venc\.?|expira\w*)\s*(?:at[eé]|em)?\s*[:=-]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/gi,
         (m, d) => { achados.push("VALIDADE:" + d); return " "; })
       // Número com rótulo: o rótulo manda ("Tel 529..." é telefone mesmo que passe no dígito do CPF).
       .replace(/\b(?:tel(?:efone)?|cel(?:ular)?|fone|whats(?:app)?|contato)\.?\s*[:=-]?\s*(\+?[\d\s().-]{9,20}\d)/gi,
@@ -67,6 +67,20 @@
     return [...(resto ? [resto] : []), ...achados];
   }
   
+  // Nacionalidade (gentílico) -> país emissor, com o nome igual ao da lista da Smiles.
+  const NACIONALIDADES = { brasileir: "Brasil", american: "Estados Unidos", argentin: "Argentina", venezuelan: "Venezuela",
+    portugues: "Portugal", colombian: "Colômbia", paraguai: "Paraguai", uruguai: "Uruguai", chilen: "Chile", peruan: "Peru",
+    bolivian: "Bolívia", italian: "Itália", espanhol: "Espanha", frances: "França", alem: "Alemanha", cuban: "Cuba",
+    haitian: "Haiti", mexican: "México", equatorian: "Equador", ingles: "Grã-Bretanha (Reino Unido, UK)",
+    britanic: "Grã-Bretanha (Reino Unido, UK)", japones: "Japão", chines: "China", canadens: "Canadá", angolan: "Angola" };
+  // "Brasileiro", "brasileira", "Nacionalidade: Venezuelana" -> "Brasil", "Venezuela". Nada conhecido: "".
+  function paisDaNacionalidade(texto) {
+    const w = semAcento(texto).toLowerCase().replace(/^nacionalidade\s*[:=-]?\s*/, "").trim();
+    const raiz = Object.keys(NACIONALIDADES).find((r) => new RegExp(`^${r}(o|a|os|as|e|es|ao|sa)?$`).test(w));
+    return raiz ? NACIONALIDADES[raiz] : "";
+  }
+  const ehNacionalidade = (texto) => !!paisDaNacionalidade(texto);
+
   // Um bloco (sem linha em branco no meio) pode ter várias pessoas, uma embaixo da outra: uma linha que começa com
   // nome ("Bruno Lima", "Nome: Bruno Lima", "Bruno Lima, 111.444.777-35, ...") depois de uma pessoa que já tem nome e
   // algum número abre a próxima. "Sobrenome:", "Nacionalidade:" etc. não abrem.
@@ -76,7 +90,7 @@
     let atual = null;
     for (const linha of bloco.split("\n")) {
       const comeco = linha.split(/[,;]/)[0].trim();
-      const ehNome = ROTULO_NOME.test(linha) || (/[A-Za-zÀ-ÿ]{2}/.test(comeco) && /^[A-Za-zÀ-ÿ' .-]+$/.test(comeco));
+      const ehNome = ROTULO_NOME.test(linha) || (!ehNacionalidade(comeco) && /[A-Za-zÀ-ÿ]{2}/.test(comeco) && /^[A-Za-zÀ-ÿ' .-]+$/.test(comeco));
       if (!atual || (ehNome && atual.temNome && atual.temNumero)) grupos.push(atual = { linhas: [], temNome: false, temNumero: false });
       atual.linhas.push(linha);
       atual.temNome ||= ehNome;
@@ -91,6 +105,8 @@
     return texto.split("\n").map((l) => l
       .replace(/^\s*(?:passageir[oa]s?|pax|viajantes?|adult[oa]s?|crian[cç]as?|beb[eê]s?)\s*(?:n[ºo°.]*\s*)?\d{0,2}\s*[:.)\-–]?\s*/i, (m, i, s) => /\d|:/.test(m) || !s.slice(m.length).trim() ? "" : m)
       .replace(/^\s*\d{1,2}\s*(?:[)ºª°]|[.\-–](?=\s))\s*/, "")
+      // "20 11 2007": data com espaço no lugar da barra (ano com 4 números, 19xx ou 20xx).
+      .replace(/(?<![\d./-])(\d{1,2})\s+(\d{1,2})\s+((?:19|20)\d{2})(?!\d)/g, "$1/$2/$3")
       .replace(/\s+[-–|]\s+/g, ", ")
       .trim()).join("\n");
   }
@@ -135,6 +151,7 @@
         else if (!/[A-Za-zÀ-ÿ]/.test(parte) && ehCpf(dig) && !p.cpf) p.cpf = dig;
         else if (!/[A-Za-zÀ-ÿ]/.test(parte) && dig.length >= 10 && dig.length <= 13) p.telefone = dig;
         else if (/^[A-Za-z]{1,3}\d{5,8}$/.test(parte.replace(/\s/g, "")) && !/^\s*(RG|CNH|CI|SSP)/i.test(parte)) p.passaporte = parte.replace(/\s/g, "").toUpperCase();
+        else if (ehNacionalidade(parte)) p.nacionalidade ||= parte.trim();
         else if (/[A-Za-zÀ-ÿ]{2}/.test(parte) && !p.nome) {
           const [nome, ...resto] = parte.split(/\s+/);
           Object.assign(p, { nome, sobrenome: resto.join(" ") });
@@ -168,5 +185,5 @@
   const lerTextoLocal = (texto) => { const r = analisar(texto); return r.problemas.length ? null : r.lista; };
   const problemasDoTexto = (texto) => analisar(texto).problemas;
 
-  globalThis.PP_LEITOR = { semAcento, digitos, cpfValido, ehCpf, telefone, dividirNome, sexoPeloNome, lerTextoLocal, problemasDoTexto };
+  globalThis.PP_LEITOR = { semAcento, digitos, cpfValido, ehCpf, telefone, dividirNome, sexoPeloNome, lerTextoLocal, problemasDoTexto, paisDaNacionalidade };
 })();

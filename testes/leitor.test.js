@@ -92,3 +92,19 @@ test("CPF que não confere nunca é aceito: vira problema para a pessoa corrigir
   assert.deepEqual(problemasDoTexto("Ana Souza, CPF 123.456.789-00, 12/03/1985"), ["Passageiro 1 (ANA SOUZA): o CPF não confere (algum número trocado?)"]);
   assert.equal(ler("Ana Souza, 123.456.789-00, 12/03/1985"), null);
 });
+
+test("exemplo real (dados fictícios): Val., Nasc. e nacionalidade solta numa linha são da mesma pessoa", () => {
+  const r = ler("Nome Sobrenome Sobrenome \nGA555555\nVal. 10/10/2029\nNasc. 18/05/1989\nBrasileiro\nemailficticio@hotmail.com \n99999999999");
+  assert.equal(r.length, 1);
+  const p = r[0];
+  assert.deepEqual([p.passaporte, p.passaporte_validade, p.nascimento, p.nacionalidade, p.email, p.telefone],
+    ["GA555555", "10/10/2029", "18/05/1989", "Brasileiro", "emailficticio@hotmail.com", "99999999999"]);
+  assert.deepEqual(dividirNome(p), { nome: "NOME SOBRENOME", ultimo: "SOBRENOME" });
+});
+
+test("data com espaço no lugar da barra: '20 11 2007' é 20/11/2007", () => {
+  const [p] = ler("Ana Souza\n20 11 2007\nCPF 529.982.247-25");
+  assert.equal(p.nascimento, "20/11/2007");
+  const [q] = ler("Bruno Lima, 1 2 1990, 111.444.777-35");
+  assert.equal(q.nascimento, "01/02/1990");
+});
