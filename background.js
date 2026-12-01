@@ -1,16 +1,31 @@
-// Leitura do texto difícil pela IA que a pessoa escolheu (ia.js), com a chave dela (opções da extensão).
-// Fica aqui (e não na página) porque a página da Smiles não pode chamar a IA direto.
+// Service worker: lê o texto difícil pela IA que a pessoa escolheu (ia.js), com a chave dela, e cuida do que fica
+// guardado. A página da Smiles não pode chamar a IA direto nem ler a chave.
 importScripts("ia.js");
 
-// Passageiros guardados entre a busca e a tela de viajantes ficam em chrome.storage.session (só na memória; somem ao
-// fechar o navegador). O painel roda dentro da página da Smiles e precisa desta liberação para ler e gravar ali.
-chrome.storage.session.setAccessLevel?.({ accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" });
+// Acesso ao armazenamento: a memória da sessão (passageiros guardados entre a busca e a tela de viajantes) a página
+// pode usar; o armazenamento permanente (chave da IA, contato padrão) só a extensão, nunca a página da Smiles.
+function liberarAcessos() {
+  chrome.storage.session.setAccessLevel?.({ accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" });
+  chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
+}
+liberarAcessos();
+chrome.runtime.onStartup.addListener(liberarAcessos);
 
 chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
-  if (msg.tipo !== "ler") return;
-  configuracao().then((c) => PP_IA.lerComIA(msg.texto || "", c)).then(responder, (e) => responder({ erro: e.message }));
-  return true; // resposta assíncrona
+  if (msg.tipo === "ler") {
+    configuracao().then((c) => PP_IA.lerComIA(msg.texto || "", c)).then(responder, (e) => responder({ erro: e.message }));
+    return true; // resposta assíncrona
+  }
+  if (msg.tipo === "padrao") {
+    chrome.storage.local.get(["email_padrao", "telefone_padrao"]).then((o) => responder({ email: o.email_padrao || "", telefone: o.telefone_padrao || "" }));
+    return true;
+  }
+  if (msg.tipo === "apagarEm") { chrome.alarms.create("apagar-passageiros", { when: msg.quando }); responder({ ok: true }); return; }
+  if (msg.tipo === "ping") { liberarAcessos(); responder({ ok: true }); }
 });
+
+// Prazo de 3 horas dos passageiros guardados: apaga mesmo que ninguém abra o painel de novo.
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "apagar-passageiros") chrome.storage.session.remove("pp_guardados"); });
 
 // { ia, chave, modelo }: a IA escolhida e a chave dela. Versões antigas guardavam só "chave" (do Gemini).
 async function configuracao() {
@@ -20,5 +35,5 @@ async function configuracao() {
 }
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
-// Logo depois de instalar, abre as opções (IA e contato padrão).
-chrome.runtime.onInstalled.addListener(({ reason }) => { if (reason === "install") chrome.runtime.openOptionsPage(); });
+// Logo depois de instalar, abre as opções (contato padrão e IA).
+chrome.runtime.onInstalled.addListener(({ reason }) => { liberarAcessos(); if (reason === "install") chrome.runtime.openOptionsPage(); });

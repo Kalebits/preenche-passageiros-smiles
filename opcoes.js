@@ -19,6 +19,9 @@ ia.onchange = async () => { await chrome.storage.local.set({ ia: ia.value }); mo
 $("#salvar").onclick = async () => {
   const campo = $("#chave"), chave = campo.value.trim();
   if (!/^[A-Za-z0-9_.-]{20,}$/.test(chave)) return mostrar($("#estado"), "Isso não parece uma chave. Copie de novo.", false);
+  // Permissão só para o endereço da IA escolhida (pedida aqui, no clique; o Chrome mostra a pergunta).
+  const permitido = await chrome.permissions.request({ origins: [PROVEDORES[ia.value].origem] }).catch(() => false);
+  if (!permitido) return mostrar($("#estado"), "Sem a permissão do navegador, a extensão não consegue falar com essa IA.", false);
   mostrar($("#estado"), "Testando a chave…", true);
   const r = await testarChave(ia.value, chave); // lista os modelos: não gasta leitura
   if (r !== "ok") return mostrar($("#estado"), r === "recusada" ? "A empresa recusou essa chave. Copie de novo." : "Sem internet para testar a chave.", false);

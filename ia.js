@@ -23,7 +23,7 @@ Regras:
 
   const PROVEDORES = {
     gemini: {
-      nome: "Gemini (Google)", modelos: ["gemini-3.8-flash", "gemini-2.5-flash"], chave: "https://aistudio.google.com/apikey",
+      nome: "Gemini (Google)", origem: "https://generativelanguage.googleapis.com/*", modelos: ["gemini-3.8-flash", "gemini-2.5-flash"], chave: "https://aistudio.google.com/apikey",
       aviso: "No plano grátis, o Google pode usar o texto enviado para melhorar os produtos dele.",
       pedido: (chave, modelo, texto) => [`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
         method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
@@ -32,7 +32,7 @@ Regras:
       teste: (chave) => ["https://generativelanguage.googleapis.com/v1beta/models", { headers: { "x-goog-api-key": chave } }],
     },
     claude: {
-      nome: "Claude (Anthropic)", modelos: ["claude-haiku-5-5"], chave: "https://console.anthropic.com/settings/keys",
+      nome: "Claude (Anthropic)", origem: "https://api.anthropic.com/*", modelos: ["claude-haiku-5-5"], chave: "https://console.anthropic.com/settings/keys",
       aviso: "Pago por uso (sem plano grátis).",
       pedido: (chave, modelo, texto) => ["https://api.anthropic.com/v1/messages", {
         method: "POST", headers: { "Content-Type": "application/json", "x-api-key": chave, "anthropic-version": "2023-06-01",
@@ -43,7 +43,7 @@ Regras:
         "anthropic-dangerous-direct-browser-access": "true" } }],
     },
     openai: {
-      nome: "ChatGPT (OpenAI)", modelos: ["gpt-5-mini"], chave: "https://platform.openai.com/api-keys",
+      nome: "ChatGPT (OpenAI)", origem: "https://api.openai.com/*", modelos: ["gpt-5-mini"], chave: "https://platform.openai.com/api-keys",
       aviso: "A API é paga à parte da assinatura do ChatGPT.",
       pedido: (chave, modelo, texto) => ["https://api.openai.com/v1/chat/completions", {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${chave}` },
@@ -67,7 +67,8 @@ Regras:
     for (const modelo of modelos) {
       for (const pausa of [0, 1500, 3000]) {
         await esperar(pausa);
-        r = await buscar(...prov.pedido(config.chave, modelo, conteudo));
+        r = await buscar(...prov.pedido(config.chave, modelo, conteudo)).catch(() => null);
+        if (!r) throw new Error(`Não consegui falar com o ${prov.nome}. Sem internet, ou falta a permissão: abra as opções da extensão e salve a chave de novo.`);
         if (r.status < 500) break;
       }
       if (r.status < 500) break;

@@ -4,13 +4,8 @@
   "version": "0.3",
   "description": "Cole o texto dos passageiros como o cliente mandou: ela lê no navegador e preenche a tela de viajantes da Smiles.",
   "permissions": [
-    "storage"
-  ],
-  "host_permissions": [
-    "https://*.smiles.com.br/*",
-    "https://generativelanguage.googleapis.com/*",
-    "https://api.anthropic.com/*",
-    "https://api.openai.com/*"
+    "storage",
+    "alarms"
   ],
   "background": {
     "service_worker": "background.js"
@@ -31,5 +26,10 @@
   "options_page": "opcoes.html",
   "action": {
     "default_title": "Preenche Passageiros"
-  }
+  },
+  "optional_host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.anthropic.com/*",
+    "https://api.openai.com/*"
+  ]
 }

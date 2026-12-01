@@ -47,3 +47,46 @@ test("texto que o navegador não lê: nada vai para a IA até a pessoa clicar em
   assert.equal(JSON.stringify(pedidos), JSON.stringify([{ tipo: "ler", texto: "Ana Souza, 529.982.247-25, 12/03/85" }]));
   assert.equal(painel.querySelector('.pax select[data-k="sexo"]').value, "Feminino"); // "F" da IA vira "Feminino"
 });
+
+const CONT = "\n\ncontato@exemplo.com\n(82) 91234-5678";
+const clicarTodos = async (painel) => {
+  const todos = [...painel.querySelectorAll(".saida button")].find((b) => /Preencher todos/.test(b.textContent));
+  todos.click();
+  await esperarAte(() => !todos.disabled || painel.querySelector(".saida .erro"));
+  await new Promise((r) => setTimeout(r, 30));
+  return painel.querySelector(".saida").textContent;
+};
+
+test("dois passageiros no mesmo viajante: recusa tudo antes de preencher", async () => {
+  const p = abrir({ viajantes: ["Adulto", "Adulto"] });
+  const painel = await ler(p, "Ana Paula Souza, 529.982.247-25, 12/03/1985\nBruno Lima, 111.444.777-35, 01/01/1990" + CONT);
+  painel.querySelectorAll("select.lugar").forEach((s) => { s.value = "1"; });
+  assert.match(await clicarTodos(painel), /mesmo viajante/);
+  assert.deepEqual(valores(p.d).map((c) => c.nome), ["", ""]);
+  assert.equal(p.w.smiles.cliques.concluir, 0);
+});
+
+test("mais passageiros que viajantes na página: recusa tudo antes de preencher", async () => {
+  const p = abrir({ viajantes: ["Adulto"] });
+  const painel = await ler(p, "Ana Paula Souza, 529.982.247-25, 12/03/1985\nBruno Lima, 111.444.777-35, 01/01/1990" + CONT);
+  assert.match(await clicarTodos(painel), /2 passageiros e a página tem 1 viajante/);
+  assert.equal(valores(p.d)[0].nome, "");
+});
+
+test("internacional sem CPF e sem nacionalidade: país emissor não vai no chute, não confirma", async () => {
+  const p = abrir({ internacional: true, viajantes: ["Adulto"] });
+  const r = await preencherTodos(p, "Carlos Mendez, 01/02/1980, Passaporte AB123456, validade 10/10/2030" + CONT);
+  assert.equal(r.cartoes[0].confirmado, false);
+  assert.match(r.avisos[0], /País emissor/);
+});
+
+test("nascimento inválido vindo da IA (ano com 2 números, número em vez de texto) é recusado, não vira bebê", async () => {
+  const p = abrir({ viajantes: ["Adulto", "Bebê"] }, { ia: async () => ({ passageiros: [
+    { nome: "Ana", sobrenome: "Souza", nascimento: "15/03/85", cpf: "52998224725", sexo: "F", telefone: 82912345678, email: "a@exemplo.com" }] }) });
+  const painel = await ler(p, "texto bagunçado sem data nenhuma");
+  [...painel.querySelectorAll(".saida button")].find((b) => /Ler com IA/.test(b.textContent)).click();
+  await esperarAte(() => painel.querySelector(".pax"));
+  assert.equal(painel.querySelector('.pax input[data-k="telefone"]').value, "82912345678");
+  assert.match(await clicarTodos(painel), /data de nascimento/i);
+  assert.deepEqual(valores(p.d).map((c) => c.confirmado), [false, false]);
+});

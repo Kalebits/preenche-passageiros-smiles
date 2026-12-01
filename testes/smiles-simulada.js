@@ -41,7 +41,8 @@ function html({ internacional = false, viajantes, datas = ["16/02/27"], abertos 
   const resumo = datas.map((d, i) => `<div class="flight-summary"><div class="header"><span>Passagem de ${i ? "volta" : "ida"}</span><div class="flight-date">Ter, ${d}</div></div></div>`).join("");
   return `<!doctype html><html><body><div class="traveler-data-page"><summary><h4>Dados da emissão</h4><div class="purchase-summary">${resumo}</div></summary>
 <main><div class="details-passenger"><div class="details-passenger-header"><div class="details-passenger-header-title">Dados dos viajantes</div></div><div class="details-passenger-content">
-${viajantes.map((t, i) => cartao(i + 1, t, internacional, i < abertos)).join("\n")}</div></div></main></div></body></html>`;
+${viajantes.map((t, i) => cartao(i + 1, t, internacional, i < abertos)).join("\n")}</div></div>
+<div class="new-button"><button type="button" class="button button-primary"><span>Ir para pagamento</span></button></div></main></div></body></html>`; // SUPOSIÇÃO: botão de pagamento no fim (marcação não vista)
 }
 
 // Tela de busca: o seletor de viajantes real ("8 Viajantes" -> Pessoas adultas / Crianças 2 a 11 anos / Bebês Até 23 meses).
@@ -124,6 +125,9 @@ function imitarSmiles(w, { renderizaDeNovo = false } = {}) {
 function abrir(opcoes, { renderizaDeNovo, armazenamento = {}, ia = async () => ({ erro: "sem IA no teste" }), guardado: compartilhado } = {}) {
   const dom = new JSDOM(opcoes.busca ? htmlBusca(opcoes.busca) : html(opcoes), { runScripts: "outside-only", url: "https://www.smiles.com.br/restrito/emissao-passagem/dados-viajantes", pretendToBeVisual: true });
   const w = dom.window;
+  // "Hoje" fixo (30/11/2026, meio-dia): as idades dos testes não podem mudar com o calendário.
+  const Real = w.Date, AGORA = new Real(2026, 10, 30, 12).getTime();
+  w.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [AGORA])); } static now() { return AGORA; } };
   // jsdom não tem innerText nem layout: innerText = texto visível aproximado.
   Object.defineProperty(w.HTMLElement.prototype, "innerText", { get() { return this.textContent; }, configurable: true });
   w.HTMLElement.prototype.scrollIntoView = () => {};
@@ -132,7 +136,8 @@ function abrir(opcoes, { renderizaDeNovo, armazenamento = {}, ia = async () => (
   w.URL.createObjectURL = () => "blob:teste"; w.URL.revokeObjectURL = () => {};
   const guardado = compartilhado || { local: { ...armazenamento }, session: {} };
   const area = (k) => ({ get: async (ch) => (typeof ch === "string" ? { [ch]: guardado[k][ch] } : { ...guardado[k] }), set: async (o) => Object.assign(guardado[k], o), remove: async (ch) => { [].concat(ch).forEach((c) => delete guardado[k][c]); } });
-  w.chrome = { runtime: { getManifest: () => ({ version: "teste" }), sendMessage: (m) => ia(m) }, storage: { local: area("local"), session: area("session"), onChanged: { addListener() {} } } };
+  w.chrome = { runtime: { getManifest: () => ({ version: "teste" }), sendMessage: async (m) => m.tipo === "ler" ? ia(m)
+    : m.tipo === "padrao" ? { email: guardado.local.email_padrao || "", telefone: guardado.local.telefone_padrao || "" } : { ok: true } }, storage: { local: area("local"), session: area("session"), onChanged: { addListener() {} } } };
   w.registros = [];
   const clicar = w.HTMLAnchorElement.prototype.click;
   w.HTMLAnchorElement.prototype.click = function () { if (this.download) w.registros.push(this.download); else clicar.call(this); };

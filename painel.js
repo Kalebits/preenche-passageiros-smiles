@@ -98,7 +98,7 @@
   }
   function tipoPelaIdade(nascimento, ref = dataDaViagem()) {
     const n = data(nascimento);
-    if (!n) return "";
+    if (!n || n > ref) return ""; // data no futuro não é idade: quem chama recusa
     const meses = (ref.getFullYear() - n.getFullYear()) * 12 + ref.getMonth() - n.getMonth() - (ref.getDate() < n.getDate() ? 1 : 0);
     return meses < 24 ? "Bebê" : meses < 144 ? "Criança" : "Adulto";
   }
@@ -257,19 +257,25 @@
     chileno: "Chile", peruana: "Peru", peruano: "Peru", boliviana: "Bolívia", boliviano: "Bolívia",
     italiana: "Itália", italiano: "Itália", espanhola: "Espanha", espanhol: "Espanha", francesa: "França",
     frances: "França", alema: "Alemanha", alemao: "Alemanha", cubana: "Cuba", cubano: "Cuba", haitiana: "Haiti", haitiano: "Haiti" };
+  // Sem nacionalidade: Brasil SÓ se a pessoa tem CPF (brasileira), com aviso. Sem CPF, fica vazio e não confirma:
+  // um passaporte estrangeiro nunca vai como emitido pelo Brasil no chute.
   function completarPais(p) {
     if (!p.passaporte || p.passaporte_pais) return;
     const nac = (p.nacionalidade || "").trim();
-    p.passaporte_pais = PAISES[semAcento(nac).toLowerCase()] || nac || "Brasil";
-    p.pais_deduzido = true;
+    p.passaporte_pais = PAISES[semAcento(nac).toLowerCase()] || nac || (digitos(p.cpf).length === 11 ? "Brasil" : "");
+    p.pais_deduzido = !!p.passaporte_pais;
   }
-  // Contato padrão da emissão (opções da extensão): vale para quem veio sem e-mail/telefone.
+  // Contato padrão da emissão (opções da extensão): vale para quem veio sem e-mail/telefone. Lido pelo service worker:
+  // a página da Smiles não tem acesso ao armazenamento da extensão (onde também fica a chave da IA).
   const padrao = {};
-  const lerPadrao = () => chrome.storage.local.get(["email_padrao", "telefone_padrao"])
-    .then((o) => Object.assign(padrao, { email: (o.email_padrao || "").trim(), telefone: (o.telefone_padrao || "").trim() })).catch(() => {});
+  const lerPadrao = () => chrome.runtime.sendMessage({ tipo: "padrao" })
+    .then((o) => Object.assign(padrao, { email: (o?.email || "").trim(), telefone: (o?.telefone || "").trim() })).catch(() => {});
   lerPadrao();
   // Gênero que vier como "M"/"F" (ou "masc."/"fem.") vira o nome da lista da Smiles.
-  const generoSmiles = (s) => /^s*m/i.test(s || "") ? "Masculino" : /^s*f/i.test(s || "") ? "Feminino" : "";
+  const generoSmiles = (s) => /^\s*m/i.test(s || "") ? "Masculino" : /^\s*f/i.test(s || "") ? "Feminino" : "";
+  const nascimentoValido = (s) => /^\d{2}\/\d{2}\/\d{4}$/.test(s || "") && !!tipoPelaIdade(s, new Date());
+  // Texto colado (de cliente) nunca vira HTML.
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const aviso = (classe, texto) => { const d = document.createElement("div"); d.className = classe; d.textContent = texto; return d; };
   const CAMPOS = [["nome", "Nome(s)"], ["sobrenome", "Sobrenome(s)"], ["nascimento", "Nascimento"], ["sexo", "Sexo"],
     ["cpf", "CPF"], ["passaporte", "Passaporte"], ["passaporte_validade", "Vencimento passaporte"],
@@ -293,10 +299,12 @@
     const caixa = document.createElement("div");
     caixa.className = "pax";
     caixa.dataset.sobrenomeInformado = p.sobrenome_informado ? "1" : "";
-    const pais = p.pais_deduzido ? `<div class="atencao">País emissor do passaporte não veio: usei ${p.passaporte_pais}. Confira.</div>` : "";
+    const pais = p.pais_deduzido ? `<div class="atencao">País emissor do passaporte não veio: usei ${esc(p.passaporte_pais)}. Confira.</div>`
+      : p.passaporte && !p.passaporte_pais ? `<div class="erro">País emissor do passaporte não veio (e a pessoa não tem CPF): escreva no campo "País emissor".</div>` : "";
+    const nasc = p.nascimento && !nascimentoValido(p.nascimento) ? `<div class="erro">Data de nascimento estranha (${esc(p.nascimento)}): use DD/MM/AAAA, ano com 4 números.</div>` : "";
     const genero = !p.sexo ? `<div class="erro">Gênero desconhecido: não deu para saber pelo nome. Escolha na lista "Sexo".</div>`
-      : p.sexo_origem === "nome" ? `<div class="atencao">Gênero deduzido pelo nome (${p.sexo}): confira.</div>` : "";
-    caixa.innerHTML = `<h3>Passageiro ${i + 1}</h3>${genero}${pais}<div class="grade"></div>
+      : p.sexo_origem === "nome" ? `<div class="atencao">Gênero deduzido pelo nome (${esc(p.sexo)}): confira.</div>` : "";
+    caixa.innerHTML = `<h3>Passageiro ${i + 1}</h3>${genero}${pais}${nasc}<div class="grade"></div>
       <div class="linha">Preencher no viajante <select class="lugar"></select><button class="acao" style="margin:0;flex:1">Preencher</button></div>
       <div class="res"></div>`;
     for (const [k, rotulo] of CAMPOS) {
@@ -334,6 +342,7 @@
       anotar(`Passageiro ${i + 1} -> viajante ${sel.value}; veio: ${["nome", "sobrenome", "nascimento", "cpf", "passaporte", "email", "telefone"]
         .map((k) => `${k} ${tem(dados[k])}`).join(", ")}; passaporte_validade ${tem(dados.passaporte_validade)}; ` +
         `país "${dados.passaporte_pais || ""}"; sexo "${dados.sexo || ""}"`);
+      if (!nascimentoValido(dados.nascimento)) return recusa("Data de nascimento inválida: use DD/MM/AAAA, com o ano de 4 números e no passado.");
       if (internacional() && !dados.passaporte) return recusa("Voo internacional exige passaporte. Esta pessoa está sem número de passaporte.");
       if (!internacional() && digitos(dados.cpf).length !== 11 && !dados.passaporte) {
         return recusa("Sem documento: mande o CPF (nacional) ou o passaporte.");
@@ -365,7 +374,19 @@
   // Somem também depois de 3 horas, ao colar outra lista, no botão "Apagar" ou quando todos forem confirmados.
   const GUARDA_MS = 3 * 60 * 60 * 1000;
   const sessao = chrome.storage?.session;
-  const guardar = (texto, lista) => sessao?.set({ pp_guardados: { texto, lista: JSON.parse(JSON.stringify(lista)), ate: Date.now() + GUARDA_MS } }).catch(() => {});
+  // A liberação da memória da sessão para a página vem do service worker; se ele ainda não acordou (logo depois de
+  // abrir o navegador), acorda com um "ping" e tenta de novo. Também pede para ele apagar sozinho no prazo.
+  async function guardar(texto, lista) {
+    const dados = { pp_guardados: { texto, lista: JSON.parse(JSON.stringify(lista)), ate: Date.now() + GUARDA_MS } };
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      try {
+        await sessao.set(dados);
+        chrome.runtime.sendMessage({ tipo: "apagarEm", quando: dados.pp_guardados.ate }).catch(() => {});
+        return true;
+      } catch { await chrome.runtime.sendMessage({ tipo: "ping" }).catch(() => {}); }
+    }
+    return false;
+  }
   const apagarGuardados = () => sessao?.remove("pp_guardados").catch(() => {});
   async function lerGuardados() {
     const g = (await sessao?.get("pp_guardados").catch(() => null))?.pp_guardados;
@@ -428,8 +449,9 @@
       if (r?.erro) throw new Error(r.erro);
       const lista = r?.passageiros || [];
       if (!lista.length) return saida.replaceChildren(aviso("erro", "Não achei passageiros nos dados."));
-      await guardar(texto, lista);
-      mostrarPassageiros(lista, local ? "Lido aqui no navegador, sem IA (nada saiu do computador)." : "Lido pela IA: confira com atenção.");
+      const guardou = await guardar(texto, lista);
+      mostrarPassageiros(lista, (local ? "Lido aqui no navegador, sem IA (nada saiu do computador)." : "Lido pela IA: confira com atenção.") +
+        (guardou ? "" : " Não consegui guardar a lista para a próxima tela: se mudar de página, cole de novo."));
     } catch (e) {
       saida.replaceChildren(aviso("erro", e.message));
     } finally {
@@ -449,6 +471,8 @@
 
   function mostrarPassageiros(lista, nota) {
     const saida = $(".saida");
+    // Da IA pode vir número em vez de texto (telefone 829...): tudo vira texto antes de conferir.
+    lista.forEach((p) => { for (const k of Object.keys(p)) if (typeof p[k] === "number") p[k] = String(p[k]); });
     // Um único e-mail/celular entre os passageiros já aparece em todos.
     for (const k of ["email", "telefone"]) {
       const valores = [...new Set(lista.map((p) => (p[k] || "").trim()).filter(Boolean))];
@@ -488,9 +512,19 @@
       ? [aviso("atencao", `A página tem ${naPagina} viajante(s) e a lista tem ${lista.length}. Confira se a busca foi feita com a quantidade certa.`)] : [];
     // Preenche todos, mesmo com erro em algum; no fim confirma os sem problema. "Ir para pagamento" é sempre você.
     todos.onclick = async () => {
+      // Antes de tudo: cada passageiro num viajante diferente, e viajantes suficientes. Senão um sobrescreveria outro.
+      const lista = cartoes(), escolhidos = caixas.map((c) => c.querySelector("select.lugar").value);
+      const repetido = escolhidos.find((v, i) => escolhidos.indexOf(v) !== i);
+      const problema = caixas.length > lista.length
+        ? `São ${caixas.length} passageiros e a página tem ${lista.length} viajante(s). Confira a quantidade na busca da Smiles.`
+        : repetido ? `Dois passageiros estão no mesmo viajante (${repetido}). Escolha um viajante diferente para cada um.` : "";
+      todos.parentElement.querySelector(".erro.antes")?.remove();
+      if (problema) {
+        const e = aviso("erro antes", `Não preenchi nada: ${problema}`);
+        return todos.after(e);
+      }
       todos.disabled = true;
       diario = [];
-      const lista = cartoes();
       anotar(`Preenche Passageiros v${chrome.runtime.getManifest().version} | ${new Date().toLocaleDateString("pt-BR")}`);
       anotar(`Página: ${location.pathname} | Navegador: ${navigator.userAgent}`);
       anotar(`Voo: ${internacional() ? "internacional" : "nacional"} | passageiros lidos: ${caixas.length} | ` +

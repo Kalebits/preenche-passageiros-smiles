@@ -35,3 +35,15 @@ test("sem chave, chave recusada e cota acabada: mensagens claras", async () => {
   assert.equal(await testarChave("claude", "k".repeat(30), falso(200, {})), "ok");
   assert.equal(await testarChave("claude", "k".repeat(30), falso(401, {})), "recusada");
 });
+
+test("IA sobrecarregada (5xx): tenta de novo e passa para o modelo reserva; sem rede: mensagem clara", async () => { // espera de verdade as pausas (1,5 s + 3 s)
+  const pedidos = [];
+  let n = 0;
+  const buscar = async (url, op) => { pedidos.push(url); n++; return n < 4 ? { status: 503, ok: false } : { status: 200, ok: true, json: async () => respostas.gemini }; };
+  const prom = lerComIA("x", { ia: "gemini", chave: "k".repeat(30) }, buscar);
+  const r = await prom;
+  assert.equal(r.passageiros[0].nome, "Ana");
+  assert.equal(pedidos.length, 4);
+  assert.match(pedidos[3], /gemini-2\.5-flash/); // 3 tentativas no primeiro modelo, depois o reserva
+  await assert.rejects(lerComIA("x", { ia: "claude", chave: "k".repeat(30) }, async () => { throw new TypeError("Failed to fetch"); }), /permissão/);
+});

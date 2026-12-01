@@ -37,7 +37,7 @@ test("os passageiros colados na busca já aparecem na tela de viajantes e preenc
 });
 
 test("guardados vencidos (mais de 3 horas) não aparecem e são apagados", async () => {
-  const guardado = { local: {}, session: { pp_guardados: { texto: TEXTO, lista: [{ nome: "Ana" }], ate: Date.now() - 1 } } };
+  const guardado = { local: {}, session: { pp_guardados: { texto: TEXTO, lista: [{ nome: "Ana" }], ate: 1 } } };
   const p = abrir({ viajantes: ["Adulto"] }, { guardado });
   p.painel.querySelector(".abrir").click();
   await new Promise((r) => setTimeout(r, 50));
