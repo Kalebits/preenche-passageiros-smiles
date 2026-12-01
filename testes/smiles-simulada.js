@@ -44,6 +44,34 @@ function html({ internacional = false, viajantes, datas = ["16/02/27"], abertos 
 ${viajantes.map((t, i) => cartao(i + 1, t, internacional, i < abertos)).join("\n")}</div></div></main></div></body></html>`;
 }
 
+// Tela de busca: o seletor de viajantes real ("8 Viajantes" -> Pessoas adultas / Crianças 2 a 11 anos / Bebês Até 23 meses).
+function htmlBusca({ adultos = 1, criancas = 0, bebes = 0 } = {}) {
+  const linha = (titulo, desc, v) => `<li class="smls-multisearch-input-dropdown-list-item-wrapper"><div class="smls-multisearch-input-dropdown-list-item"><article class="smls-multisearch-input-dropdown-list-item-text-wrapper select-travelers-dropdown"><span class="smls-multisearch-input-dropdown-list-item-text-title">${titulo}</span>${desc ? `<span class="smls-multisearch-input-dropdown-list-item-text-description">${desc}</span>` : ""}</article><div class="smls-multisearch-input-dropdown-list-item-select-action"><div class="smls-quantity-selector"><button type="button" class="smls-quantity-selector__action">−</button><span class="smls-quantity-selector__value">${v}</span><button type="button" class="smls-quantity-selector__action">+</button></div></div></div></li>`;
+  return `<!doctype html><html><body><div id="smiles-react-flight-search-tab"><section class="smls-multisearch-input-dropdown-wrapper"><button type="button" class="smls-multisearch-input-dropdown-button" aria-haspopup="listbox" aria-expanded="false" aria-controls="search-input-dropdown-counter-travelers"><span class="smls-multisearch-input-dropdown-list-item-text-title">${adultos + criancas + bebes} Viajantes</span></button>
+<section class="smls-multisearch-input-dropdown-container" id="search-input-dropdown-counter-travelers"><ul class="smls-multisearch-input-dropdown-list" role="listbox">${linha("Pessoas adultas", "", adultos)}${linha("Crianças", "2 a 11 anos", criancas)}${linha("Bebês", "Até 23 meses", bebes)}</ul>
+<div class="smls-multisearch-input-information-wrapper"><span class="smls-multisearch-input-information">Considere a idade de <strong>bebês e crianças</strong> ao fim da viagem</span></div></section></section><button type="button" id="buscar">Buscar</button></div></body></html>`;
+}
+// SUPOSIÇÃO (regra comum, não vista na página salva): mínimo 1 adulto, no máximo 9 viajantes e 1 bebê por adulto.
+function imitarBusca(w) {
+  const d = w.document;
+  w.smiles = w.smiles || { cliques: {} };
+  w.smiles.cliques.buscar = 0;
+  d.addEventListener("click", (ev) => {
+    if (ev.target.closest("#buscar")) return w.smiles.cliques.buscar++;
+    const abrir = ev.target.closest('[aria-controls="search-input-dropdown-counter-travelers"]');
+    if (abrir) return abrir.setAttribute("aria-expanded", "true");
+    const b = ev.target.closest(".smls-quantity-selector__action");
+    if (!b) return;
+    const vals = [...d.querySelectorAll(".smls-quantity-selector__value")];
+    const n = vals.map((v) => Number(v.textContent));
+    const i = vals.indexOf(b.parentElement.querySelector(".smls-quantity-selector__value"));
+    const novo = [...n]; novo[i] += b.textContent === "+" ? 1 : -1;
+    const [a, c, be] = novo;
+    if (a < 1 || c < 0 || be < 0 || a + c + be > 9 || be > a) return;
+    vals[i].textContent = String(novo[i]);
+  }, true);
+}
+
 // Comportamento imitado da Smiles (React) dentro da página simulada.
 function imitarSmiles(w, { renderizaDeNovo = false } = {}) {
   const d = w.document;
@@ -93,8 +121,8 @@ function imitarSmiles(w, { renderizaDeNovo = false } = {}) {
 }
 
 // Abre a página simulada com a extensão carregada (nomes.js, leitor.js, painel.js), como o Chrome faria.
-function abrir(opcoes, { renderizaDeNovo, armazenamento = {}, ia = async () => ({ erro: "sem IA no teste" }) } = {}) {
-  const dom = new JSDOM(html(opcoes), { runScripts: "outside-only", url: "https://www.smiles.com.br/restrito/emissao-passagem/dados-viajantes", pretendToBeVisual: true });
+function abrir(opcoes, { renderizaDeNovo, armazenamento = {}, ia = async () => ({ erro: "sem IA no teste" }), guardado: compartilhado } = {}) {
+  const dom = new JSDOM(opcoes.busca ? htmlBusca(opcoes.busca) : html(opcoes), { runScripts: "outside-only", url: "https://www.smiles.com.br/restrito/emissao-passagem/dados-viajantes", pretendToBeVisual: true });
   const w = dom.window;
   // jsdom não tem innerText nem layout: innerText = texto visível aproximado.
   Object.defineProperty(w.HTMLElement.prototype, "innerText", { get() { return this.textContent; }, configurable: true });
@@ -102,13 +130,14 @@ function abrir(opcoes, { renderizaDeNovo, armazenamento = {}, ia = async () => (
   const tempo = w.setTimeout.bind(w);
   w.setTimeout = (f, ms = 0, ...a) => tempo(f, Math.min(ms, 5), ...a); // esperas da extensão bem mais curtas no teste
   w.URL.createObjectURL = () => "blob:teste"; w.URL.revokeObjectURL = () => {};
-  const guardado = { local: { ...armazenamento }, session: {} };
+  const guardado = compartilhado || { local: { ...armazenamento }, session: {} };
   const area = (k) => ({ get: async (ch) => (typeof ch === "string" ? { [ch]: guardado[k][ch] } : { ...guardado[k] }), set: async (o) => Object.assign(guardado[k], o), remove: async (ch) => { [].concat(ch).forEach((c) => delete guardado[k][c]); } });
   w.chrome = { runtime: { getManifest: () => ({ version: "teste" }), sendMessage: (m) => ia(m) }, storage: { local: area("local"), session: area("session"), onChanged: { addListener() {} } } };
   w.registros = [];
   const clicar = w.HTMLAnchorElement.prototype.click;
   w.HTMLAnchorElement.prototype.click = function () { if (this.download) w.registros.push(this.download); else clicar.call(this); };
   imitarSmiles(w, { renderizaDeNovo });
+  imitarBusca(w);
   for (const f of ["nomes.js", "leitor.js", "painel.js"]) w.eval(fs.readFileSync(path.join(RAIZ, f), "utf8"));
   return { w, d: w.document, painel: w.document.getElementById("pp-raiz").shadowRoot, guardado };
 }

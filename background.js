@@ -2,6 +2,10 @@
 // Fica aqui (e não na página) porque a página da Smiles não pode chamar a IA direto.
 importScripts("ia.js");
 
+// Passageiros guardados entre a busca e a tela de viajantes ficam em chrome.storage.session (só na memória; somem ao
+// fechar o navegador). O painel roda dentro da página da Smiles e precisa desta liberação para ler e gravar ali.
+chrome.storage.session.setAccessLevel?.({ accessLevel: "TRUSTED_AND_UNTRUSTED_CONTEXTS" });
+
 chrome.runtime.onMessage.addListener((msg, _sender, responder) => {
   if (msg.tipo !== "ler") return;
   configuracao().then((c) => PP_IA.lerComIA(msg.texto || "", c)).then(responder, (e) => responder({ erro: e.message }));

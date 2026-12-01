@@ -242,6 +242,7 @@
   $(".abrir").onclick = () => {
     painel.hidden = !painel.hidden;
     lerPadrao();
+    usarGuardados();
     $(".tipo-voo").textContent = telaInternacional() ? "Voo internacional: passaporte obrigatório (número, vencimento e país)."
       : "Voo nacional: documento = CPF (ou passaporte, se não houver CPF).";
   };
@@ -359,88 +360,172 @@
     return caixa;
   }
 
+  // ---------- passageiros guardados entre a busca e a tela de viajantes ----------
+  // Só na memória do navegador (chrome.storage.session: some ao fechar o navegador), nunca na nuvem nem sincronizados.
+  // Somem também depois de 3 horas, ao colar outra lista, no botão "Apagar" ou quando todos forem confirmados.
+  const GUARDA_MS = 3 * 60 * 60 * 1000;
+  const sessao = chrome.storage?.session;
+  const guardar = (texto, lista) => sessao?.set({ pp_guardados: { texto, lista: JSON.parse(JSON.stringify(lista)), ate: Date.now() + GUARDA_MS } }).catch(() => {});
+  const apagarGuardados = () => sessao?.remove("pp_guardados").catch(() => {});
+  async function lerGuardados() {
+    const g = (await sessao?.get("pp_guardados").catch(() => null))?.pp_guardados;
+    if (!g) return null;
+    if (!(g.ate > Date.now())) { apagarGuardados(); return null; }
+    return g;
+  }
+
+  // ---------- tela de busca: quantidade de adultos, crianças e bebês ----------
+  // Seletor real: "Pessoas adultas" / "Crianças 2 a 11 anos" / "Bebês Até 23 meses", cada um com − valor +.
+  const seletorQuantidade = () => document.querySelector("#search-input-dropdown-counter-travelers");
+  // Com a lista fechada, a Smiles pode nem ter o seletor na página: basta o botão "N Viajantes" que abre a lista.
+  const naBusca = () => !!(seletorQuantidade() || document.querySelector('[aria-controls="search-input-dropdown-counter-travelers"]'));
+  function linhaDoTipo(tipo) {
+    const re = { Adulto: /adult/i, Criança: /crian/i, Bebê: /beb/i }[tipo];
+    return [...(seletorQuantidade()?.querySelectorAll("li") || [])].find((li) => re.test(li.innerText));
+  }
+  // A Smiles manda considerar a idade no fim da viagem; na busca ainda não sabemos a data: conta hoje e avisa.
+  const contarTipos = (lista) => lista.reduce((n, p) => { n[tipoPelaIdade(p.nascimento, new Date()) || "Adulto"]++; return n; }, { Adulto: 0, Criança: 0, Bebê: 0 });
+  // Clica no − e no + até cada número bater. Não clica em "Buscar". Devolve os tipos que não chegaram ao número.
+  async function ajustarQuantidade(alvo) {
+    const botaoAbrir = document.querySelector('[aria-controls="search-input-dropdown-counter-travelers"]');
+    if (botaoAbrir && botaoAbrir.getAttribute("aria-expanded") !== "true") { botaoAbrir.click(); await esperar(300); }
+    const faltou = [];
+    // Adultos primeiro: a Smiles não deixa ter mais bebês que adultos.
+    for (const tipo of ["Adulto", "Criança", "Bebê"]) {
+      const linha = linhaDoTipo(tipo);
+      if (!linha) { faltou.push(`${tipo} (linha não achada)`); continue; }
+      const valor = () => Number(linha.querySelector(".smls-quantity-selector__value")?.innerText);
+      const [menos, mais] = linha.querySelectorAll(".smls-quantity-selector__action");
+      for (let i = 0; i < 12 && valor() !== alvo[tipo]; i++) {
+        const antes = valor();
+        clicar(valor() < alvo[tipo] ? mais : menos);
+        await esperar(150);
+        if (valor() === antes) break; // a Smiles não deixou passar daqui
+      }
+      if (valor() !== alvo[tipo]) faltou.push(`${tipo}: ficou ${valor()}, queria ${alvo[tipo]}`);
+    }
+    return faltou;
+  }
+
   $(".ler").onclick = (ev) => lerDados(ev.currentTarget, false);
   async function lerDados(botao, comIA) {
-    const saida = $(".saida");
-    if (!$("textarea").value.trim()) return saida.replaceChildren(aviso("erro", "Cole o texto dos passageiros."));
+    const saida = $(".saida"), texto = $("textarea").value;
+    if (!texto.trim()) return saida.replaceChildren(aviso("erro", "Cole o texto dos passageiros."));
     // Lê aqui mesmo. Se faltar algo, mostra o quê; o texto só vai para a IA se a pessoa clicar para isso.
-    const local = comIA ? null : lerTextoLocal($("textarea").value);
+    const local = comIA ? null : lerTextoLocal(texto);
     if (!local && !comIA) {
       const botaoIA = document.createElement("button");
       botaoIA.className = "acao leve";
       botaoIA.textContent = "Ler com IA (manda o texto para a IA escolhida nas opções, com a sua chave)";
       botaoIA.onclick = () => lerDados(botaoIA, true);
       return saida.replaceChildren(aviso("erro", `Não consegui ler tudo aqui. Corrija o texto e clique em "Ler dados" de novo: ` +
-        problemasDoTexto($("textarea").value).join(" · ")), botaoIA);
+        problemasDoTexto(texto).join(" · ")), botaoIA);
     }
     const rotulo = botao.textContent;
     botao.disabled = true; botao.textContent = "Lendo… (até 20 s)";
     try {
-      const r = local ? { passageiros: local }
-        : await chrome.runtime.sendMessage({ tipo: "ler", texto: $("textarea").value });
+      const r = local ? { passageiros: local } : await chrome.runtime.sendMessage({ tipo: "ler", texto });
       if (r?.erro) throw new Error(r.erro);
       const lista = r?.passageiros || [];
       if (!lista.length) return saida.replaceChildren(aviso("erro", "Não achei passageiros nos dados."));
-      const todos = document.createElement("button");
-      todos.className = "acao"; todos.textContent = `Preencher todos (${lista.length}) e confirmar no fim`;
-      // Um único e-mail/celular entre os passageiros já aparece em todos (também na leitura por foto).
-      for (const k of ["email", "telefone"]) {
-        const valores = [...new Set(lista.map((p) => (p[k] || "").trim()).filter(Boolean))];
-        if (valores.length === 1) lista.forEach((p) => { if (!(p[k] || "").trim()) p[k] = valores[0]; });
-      }
-      lista.forEach((p) => { p.sexo = generoSmiles(p.sexo); completarPais(p); });
-      const lugares = sugerirLugares(lista);
-      const caixas = lista.map((p, i) => cartaoPax(p, i, lugares[i]));
-      // Preenche todos, mesmo com erro em algum; no fim confirma os sem problema. "Ir para pagamento" é sempre você.
-      todos.onclick = async () => {
-        todos.disabled = true;
-        diario = [];
-        const lista = cartoes();
-        anotar(`Preenche Passageiros v${chrome.runtime.getManifest().version} | ${new Date().toLocaleDateString("pt-BR")}`);
-        anotar(`Página: ${location.pathname} | Navegador: ${navigator.userAgent}`);
-        anotar(`Voo: ${internacional() ? "internacional" : "nacional"} | passageiros lidos: ${caixas.length} | ` +
-          `cartões na página: ${lista.length} (${lista.map((c, k) => `${k + 1}:${tipoDoCartao(c)}`).join(" ")})`);
-        // 1) Preenche todos, sem confirmar e sem parar por erro (confirmar no meio renumeraria os cartões).
-        const resultados = [];
-        for (const c of caixas) {
-          c.scrollIntoView({ block: "nearest" });
-          resultados.push({ c, r: await c.executar({ cartoes: lista, confirmar: false }) });
-          await esperar(300);
-        }
-        // 2) Confirma os que ficaram sem problema, do último para o primeiro: assim a renumeração da Smiles não
-        //    mexe nos que ainda faltam.
-        anotar("Confirmando os viajantes sem problema, do último para o primeiro:");
-        let confirmados = 0;
-        for (const { c, r } of [...resultados].reverse()) {
-          if (!r.ok) continue;
-          if (await confirmarCartao(r.cartao)) {
-            confirmados++;
-            c.querySelector(".res").replaceChildren(aviso("ok", "Preenchido e confirmado (\"Concluir e continuar\")."));
-          } else {
-            c.querySelector(".res").replaceChildren(aviso("erro", "Preenchido, mas não consegui clicar em \"Concluir e continuar\": clique você."));
-          }
-        }
-        const comProblema = resultados.filter(({ r }) => !r.ok).length;
-        anotar(`FIM: ${resultados.length} preenchido(s), ${confirmados} confirmado(s), ${comProblema} com problema. Parei antes do pagamento.`);
-        const arquivo = baixarRegistro();
-        diario = null;
-        todos.disabled = false;
-        const registro = document.createElement("p");
-        registro.className = "nota";
-        registro.textContent = `Registro salvo em Downloads: ${arquivo}. Se algo deu errado, mande esse arquivo (não tem dados pessoais).`;
-        todos.after(registro);
-        todos.textContent = comProblema
-          ? `Preenchi todos; ${confirmados} confirmado(s). ${comProblema} com aviso vermelho: confira e confirme você.`
-          : `Pronto: ${confirmados} viajante(s) preenchidos e confirmados. Confira e vá para o pagamento você.`;
-      };
-      const origem = document.createElement("p");
-      origem.className = "nota";
-      origem.textContent = local ? "Lido aqui no navegador, sem IA (nada saiu do computador)." : "Lido pela IA: confira com atenção.";
-      saida.replaceChildren(origem, todos, ...caixas);
+      await guardar(texto, lista);
+      mostrarPassageiros(lista, local ? "Lido aqui no navegador, sem IA (nada saiu do computador)." : "Lido pela IA: confira com atenção.");
     } catch (e) {
       saida.replaceChildren(aviso("erro", e.message));
     } finally {
       botao.disabled = false; botao.textContent = rotulo;
     }
+  }
+
+  // Ao abrir o painel sem nada lido: usa os passageiros guardados (colados na busca ou antes de recarregar a página).
+  async function usarGuardados() {
+    if (sombra.querySelector(".saida").childElementCount) return;
+    const g = await lerGuardados();
+    if (!g || sombra.querySelector(".saida").childElementCount) return; // leu outra coisa enquanto isso
+    $("textarea").value = g.texto;
+    const hora = new Date(g.ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    mostrarPassageiros(g.lista, `Passageiros guardados (${g.lista.length}): apagam sozinhos às ${hora}, ao fechar o navegador ou quando todos forem confirmados.`);
+  }
+
+  function mostrarPassageiros(lista, nota) {
+    const saida = $(".saida");
+    // Um único e-mail/celular entre os passageiros já aparece em todos.
+    for (const k of ["email", "telefone"]) {
+      const valores = [...new Set(lista.map((p) => (p[k] || "").trim()).filter(Boolean))];
+      if (valores.length === 1) lista.forEach((p) => { if (!(p[k] || "").trim()) p[k] = valores[0]; });
+    }
+    lista.forEach((p) => { p.sexo = generoSmiles(p.sexo); completarPais(p); });
+    const origem = aviso("nota", nota);
+    const apagar = document.createElement("button");
+    apagar.className = "acao leve"; apagar.textContent = "Apagar passageiros";
+    apagar.onclick = async () => { await apagarGuardados(); $("textarea").value = ""; saida.replaceChildren(aviso("ok", "Passageiros apagados deste navegador.")); };
+
+    // Tela de busca (sem "Informar viajante"): só conta e ajusta a quantidade.
+    if (!cartoes().length && naBusca()) {
+      const n = contarTipos(lista);
+      const ajustar = document.createElement("button");
+      ajustar.className = "acao";
+      ajustar.textContent = `Ajustar quantidade na busca: ${n.Adulto} adulto(s), ${n.Criança} criança(s), ${n.Bebê} bebê(s)`;
+      const avisos = [];
+      if (n.Bebê > n.Adulto) avisos.push(aviso("erro", "Mais bebês que adultos: cada bebê viaja no colo de um adulto."));
+      avisos.push(aviso("atencao", "Idade contada hoje. A Smiles conta no fim da viagem: criança ou bebê que faz aniversário até a volta pode mudar de tipo. Na tela de viajantes eu confiro de novo."));
+      ajustar.onclick = async () => {
+        ajustar.disabled = true;
+        const faltou = await ajustarQuantidade(n);
+        ajustar.disabled = false;
+        ajustar.after(faltou.length ? aviso("erro", `Não consegui ajustar: ${faltou.join(" · ")}. Ajuste você.`)
+          : aviso("ok", "Quantidade ajustada. Escolha as datas e clique em Buscar; na tela de viajantes os passageiros já vão estar aqui."));
+      };
+      return saida.replaceChildren(origem, ajustar, ...avisos, apagar);
+    }
+
+    const todos = document.createElement("button");
+    todos.className = "acao"; todos.textContent = `Preencher todos (${lista.length}) e confirmar no fim`;
+    const lugares = sugerirLugares(lista);
+    const caixas = lista.map((p, i) => cartaoPax(p, i, lugares[i]));
+    const naPagina = cartoes().length;
+    const conferencia = naPagina && naPagina !== lista.length
+      ? [aviso("atencao", `A página tem ${naPagina} viajante(s) e a lista tem ${lista.length}. Confira se a busca foi feita com a quantidade certa.`)] : [];
+    // Preenche todos, mesmo com erro em algum; no fim confirma os sem problema. "Ir para pagamento" é sempre você.
+    todos.onclick = async () => {
+      todos.disabled = true;
+      diario = [];
+      const lista = cartoes();
+      anotar(`Preenche Passageiros v${chrome.runtime.getManifest().version} | ${new Date().toLocaleDateString("pt-BR")}`);
+      anotar(`Página: ${location.pathname} | Navegador: ${navigator.userAgent}`);
+      anotar(`Voo: ${internacional() ? "internacional" : "nacional"} | passageiros lidos: ${caixas.length} | ` +
+        `cartões na página: ${lista.length} (${lista.map((c, k) => `${k + 1}:${tipoDoCartao(c)}`).join(" ")})`);
+      // 1) Preenche todos, sem confirmar e sem parar por erro (confirmar no meio renumeraria os cartões).
+      const resultados = [];
+      for (const c of caixas) {
+        c.scrollIntoView({ block: "nearest" });
+        resultados.push({ c, r: await c.executar({ cartoes: lista, confirmar: false }) });
+        await esperar(300);
+      }
+      // 2) Confirma os que ficaram sem problema, do último para o primeiro: assim a renumeração da Smiles não
+      //    mexe nos que ainda faltam.
+      anotar("Confirmando os viajantes sem problema, do último para o primeiro:");
+      let confirmados = 0;
+      for (const { c, r } of [...resultados].reverse()) {
+        if (!r.ok) continue;
+        if (await confirmarCartao(r.cartao)) {
+          confirmados++;
+          c.querySelector(".res").replaceChildren(aviso("ok", "Preenchido e confirmado (\"Concluir e continuar\")."));
+        } else {
+          c.querySelector(".res").replaceChildren(aviso("erro", "Preenchido, mas não consegui clicar em \"Concluir e continuar\": clique você."));
+        }
+      }
+      const comProblema = resultados.filter(({ r }) => !r.ok).length;
+      anotar(`FIM: ${resultados.length} preenchido(s), ${confirmados} confirmado(s), ${comProblema} com problema. Parei antes do pagamento.`);
+      if (!comProblema && confirmados === resultados.length) await apagarGuardados(); // terminou: os dados saem da memória
+      const arquivo = baixarRegistro();
+      diario = null;
+      todos.disabled = false;
+      todos.after(aviso("nota", `Registro salvo em Downloads: ${arquivo}. Se algo deu errado, mande esse arquivo (não tem dados pessoais).`));
+      todos.textContent = comProblema
+        ? `Preenchi todos; ${confirmados} confirmado(s). ${comProblema} com aviso vermelho: confira e confirme você.`
+        : `Pronto: ${confirmados} viajante(s) preenchidos e confirmados. Confira e vá para o pagamento você.`;
+    };
+    saida.replaceChildren(origem, ...conferencia, todos, ...caixas, apagar);
   }
 })();
