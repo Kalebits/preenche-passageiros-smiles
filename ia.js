@@ -23,7 +23,7 @@ Regras:
 
   const PROVEDORES = {
     gemini: {
-      nome: "Gemini (Google)", origem: "https://generativelanguage.googleapis.com/*", modelos: ["gemini-3.8-flash", "gemini-2.5-flash"], chave: "https://aistudio.google.com/apikey",
+      nome: "Gemini (Google)", origem: "https://generativelanguage.googleapis.com/*", modelos: ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-flash-latest"], chave: "https://aistudio.google.com/apikey",
       aviso: "No plano grátis, o Google pode usar o texto enviado para melhorar os produtos dele.",
       pedido: (chave, modelo, texto) => [`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
         method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": chave },
@@ -43,7 +43,7 @@ Regras:
         "anthropic-dangerous-direct-browser-access": "true" } }],
     },
     openai: {
-      nome: "ChatGPT (OpenAI)", origem: "https://api.openai.com/*", modelos: ["gpt-5-mini"], chave: "https://platform.openai.com/api-keys",
+      nome: "ChatGPT (OpenAI)", origem: "https://api.openai.com/*", modelos: ["gpt-5-mini", "gpt-4.1-mini"], chave: "https://platform.openai.com/api-keys",
       aviso: "A API é paga à parte da assinatura do ChatGPT.",
       pedido: (chave, modelo, texto) => ["https://api.openai.com/v1/chat/completions", {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${chave}` },
@@ -63,7 +63,8 @@ Regras:
     const conteudo = `${PROMPT}\n\nTexto recebido:\n<<<\n${texto.trim()}\n>>>`;
     const modelos = config.modelo ? [config.modelo] : prov.modelos;
     // 500/502/503/504/529 = IA sobrecarregada: tenta de novo (1,5 s e 3 s) e depois o modelo reserva.
-    let r;
+    // 404, ou 400 falando do modelo = modelo que não existe mais: passa para o próximo da lista.
+    let r, corpo = "";
     for (const modelo of modelos) {
       for (const pausa of [0, 1500, 3000]) {
         await esperar(pausa);
@@ -71,12 +72,19 @@ Regras:
         if (!r) throw new Error(`Não consegui falar com o ${prov.nome}. Sem internet, ou falta a permissão: abra as opções da extensão e salve a chave de novo.`);
         if (r.status < 500) break;
       }
-      if (r.status < 500) break;
+      if (r.status >= 500) continue;
+      if (r.ok) break;
+      corpo = await (r.text ? r.text() : Promise.resolve("")).catch(() => "");
+      if (r.status === 404 || (r.status === 400 && /model/i.test(corpo) && !/key/i.test(corpo))) continue;
+      break;
     }
+    // Motivo que a empresa da IA devolveu (sem a chave nem o texto), para a mensagem e o registro.
+    const motivo = (() => { try { const j = JSON.parse(corpo); return String(j.error?.message || j.message || ""); } catch { return corpo; } })().slice(0, 160);
     if (r.status >= 500) throw new Error(`A IA está sobrecarregada agora (erro ${r.status}). Espere um minuto e tente de novo.`);
     if (r.status === 429) throw new Error("Acabou a cota da sua chave por agora. Espere um pouco ou preencha à mão.");
-    if (r.status === 401 || r.status === 403) throw new Error(`A chave do ${prov.nome} não foi aceita. Confira nas opções da extensão.`);
-    if (!r.ok) throw new Error(`Erro da IA (${r.status}).`);
+    if (r.status === 401 || r.status === 403 || (r.status === 400 && /api.?key|key not valid|invalid.*key|authenticat/i.test(corpo)))
+      throw new Error(`A chave do ${prov.nome} não foi aceita. Confira nas opções da extensão.`);
+    if (!r.ok) throw new Error(`Erro da IA (${r.status})${motivo ? `: ${motivo}` : ""}.`);
     const bruto = prov.resposta(await r.json());
     const json = bruto.match(/\{[\s\S]*\}/);
     if (!json) throw new Error("A IA não devolveu os dados no formato esperado. Tente de novo.");

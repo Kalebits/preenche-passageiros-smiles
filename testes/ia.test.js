@@ -47,3 +47,17 @@ test("IA sobrecarregada (5xx): tenta de novo e passa para o modelo reserva; sem 
   assert.match(pedidos[3], /gemini-2\.5-flash/); // 3 tentativas no primeiro modelo, depois o reserva
   await assert.rejects(lerComIA("x", { ia: "claude", chave: "k".repeat(30) }, async () => { throw new TypeError("Failed to fetch"); }), /permissão/);
 });
+
+test("erro 400: chave inválida vira mensagem de chave; modelo que não existe passa para o próximo; outro 400 mostra o motivo", async () => {
+  const resp = (status, corpo) => ({ status, ok: status < 300, json: async () => corpo, text: async () => JSON.stringify(corpo) });
+  await assert.rejects(lerComIA("x", { ia: "gemini", chave: "k".repeat(30) }, async () => resp(400, { error: { message: "API key not valid. Please pass a valid API key." } })), /não foi aceita/);
+  const urls = [];
+  const r = await lerComIA("x", { ia: "gemini", chave: "k".repeat(30) }, async (url) => {
+    urls.push(url);
+    return urls.length === 1 ? resp(404, { error: { message: "models/gemini-3.8-flash is not found" } }) : resp(200, respostas.gemini);
+  });
+  assert.equal(r.passageiros[0].nome, "Ana");
+  assert.equal(urls.length, 2);
+  await assert.rejects(lerComIA("x", { ia: "claude", chave: "k".repeat(30) }, async () => resp(400, { error: { message: "max_tokens: too large" } })),
+    /Erro da IA \(400\): max_tokens: too large/);
+});
