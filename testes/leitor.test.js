@@ -72,3 +72,9 @@ test("texto que não dá para ler aqui explica o que faltou (e não vai para o G
   assert.deepEqual(problemasDoTexto(""), ["Não achei nenhum passageiro no texto"]);
   assert.deepEqual(problemasDoTexto("Bruno Lima, 111.444.777-35, 01/01/1990"), []);
 });
+
+test("data no futuro sem rótulo é a validade do passaporte, nunca o nascimento (em qualquer ordem)", () => {
+  const [a, b] = ler("Carlos Mendez, AB123456, 10/10/2030, 01/02/1980\nAna Souza, 12/03/1985, FX654321, 05/05/2031");
+  assert.deepEqual([a.nascimento, a.passaporte_validade, a.passaporte], ["01/02/1980", "10/10/2030", "AB123456"]);
+  assert.deepEqual([b.nascimento, b.passaporte_validade], ["12/03/1985", "05/05/2031"]);
+});

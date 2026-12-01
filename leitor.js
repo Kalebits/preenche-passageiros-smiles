@@ -115,7 +115,13 @@
         const dig = parte.replace(/\D/g, "");
         if (!/[A-Za-zÀ-ÿ]/.test(parte) && dig.length === 11 && !cpfValido(dig)) p.cpf_duvidoso = true; // CPF com número trocado? (ou celular)
         if (/@/.test(parte)) p.email = parte.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/)?.[0] || "";
-        else if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d{4}$/.test(parte)) p.nascimento ||= parte.replace(/[.-]/g, "/").replace(/^(\d)\//, "0$1/").replace(/\/(\d)\//, "/0$1/");
+        else if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d{4}$/.test(parte)) {
+          const d = parte.replace(/[.-]/g, "/").replace(/^(\d)\//, "0$1/").replace(/\/(\d)\//, "/0$1/");
+          // Data no futuro: ninguém nasceu depois de hoje; é a validade do passaporte.
+          const [dia, mes, ano] = d.split("/").map(Number);
+          if (new Date(ano, mes - 1, dia) > new Date()) p.passaporte_validade ||= d;
+          else p.nascimento ||= d;
+        }
         else if (!/[A-Za-zÀ-ÿ]/.test(parte) && ehCpf(dig) && !p.cpf) p.cpf = dig;
         else if (!/[A-Za-zÀ-ÿ]/.test(parte) && dig.length >= 10 && dig.length <= 13) p.telefone = dig;
         else if (/^[A-Za-z]{1,3}\d{5,8}$/.test(parte.replace(/\s/g, "")) && !/^\s*(RG|CNH|CI|SSP)/i.test(parte)) p.passaporte = parte.replace(/\s/g, "").toUpperCase();
