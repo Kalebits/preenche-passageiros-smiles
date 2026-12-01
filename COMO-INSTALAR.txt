@@ -86,9 +86,16 @@ Regras que a extensão segue:
 
 QUANDO CHEGAR UMA VERSÃO NOVA
 =============================
-1. Troque os arquivos da pasta "extensao-smiles" pelos novos (mesma pasta).
-2. Na página de extensões, clique na setinha circular (recarregar) no card dela.
-3. Atualize a aba da Smiles (F5).
+Com o atualizador instalado (recomendado), não precisa fazer nada: ela se atualiza
+sozinha em até 30 minutos e se recarrega quando você não estiver usando a Smiles.
+
+Instalar o atualizador (uma vez por computador, sem administrador): abra o PowerShell
+e cole esta linha:
+  irm https://preenche-passageiros-atualizacao.kalepbaptista.workers.dev/instalar.ps1 | iex
+Depois siga o que ele mostrar (carregar a pasta nova no chrome://extensions, só desta vez).
+
+Sem o atualizador: troque os arquivos da pasta pelos novos, clique na setinha de
+recarregar no card da extensão e atualize a aba da Smiles (F5).
 
 
 SE DER ERRO
