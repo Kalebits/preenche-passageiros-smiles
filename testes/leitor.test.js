@@ -1,6 +1,8 @@
 // Testes do leitor de texto. Rodar na pasta da extensão: node --test
 // Todos os dados aqui são INVENTADOS (CPFs gerados só para passar no dígito verificador).
-const { test } = require("node:test");
+const { test, mock } = require("node:test");
+// "Hoje" fixo: as regras de data (futuro = validade) não podem mudar com o calendário.
+mock.timers.enable({ apis: ["Date"], now: new Date(2026, 10, 30, 12) });
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -77,4 +79,16 @@ test("data no futuro sem rótulo é a validade do passaporte, nunca o nascimento
   const [a, b] = ler("Carlos Mendez, AB123456, 10/10/2030, 01/02/1980\nAna Souza, 12/03/1985, FX654321, 05/05/2031");
   assert.deepEqual([a.nascimento, a.passaporte_validade, a.passaporte], ["01/02/1980", "10/10/2030", "AB123456"]);
   assert.deepEqual([b.nascimento, b.passaporte_validade], ["12/03/1985", "05/05/2031"]);
+});
+
+test("rótulo manda: 'Tel' é telefone e 'CPF' é CPF, mesmo que o telefone passe no dígito do CPF", () => {
+  const [p] = ler("Ana Souza, 01/01/1990, Tel 52998224725, CPF 11144477735");
+  assert.deepEqual([p.cpf, p.telefone], ["11144477735", "52998224725"]);
+});
+
+test("CPF que não confere nunca é aceito: vira problema para a pessoa corrigir", () => {
+  const { problemasDoTexto } = globalThis.PP_LEITOR;
+  assert.equal(ler("Ana Souza, CPF 123.456.789-00, 12/03/1985"), null);
+  assert.deepEqual(problemasDoTexto("Ana Souza, CPF 123.456.789-00, 12/03/1985"), ["Passageiro 1 (ANA SOUZA): o CPF não confere (algum número trocado?)"]);
+  assert.equal(ler("Ana Souza, 123.456.789-00, 12/03/1985"), null);
 });

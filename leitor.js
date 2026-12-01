@@ -13,8 +13,8 @@
     }
     return true;
   }
-  // 11 dígitos: CPF se for válido; inválido com cara de celular (DDD + 9) é telefone.
-  const ehCpf = (d) => d.length === 11 && (cpfValido(d) || !/^[1-9]{2}9/.test(d));
+  // 11 dígitos: CPF só se for válido.
+  const ehCpf = (d) => d.length === 11 && cpfValido(d);
   function telefone(s) {
     let d = digitos(s);
     if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
@@ -51,11 +51,17 @@
       // "válido até 10/10/2030", "validade: ...", "vencimento ...": validade do passaporte, NUNCA o nascimento.
       .replace(/(?:v[aá]lid[oa]s?|validade|vencimento|vence|venc\.?|expira\w*)\s*(?:at[eé]|em)?\s*[:=-]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/gi,
         (m, d) => { achados.push("VALIDADE:" + d); return " "; })
+      // Número com rótulo: o rótulo manda ("Tel 529..." é telefone mesmo que passe no dígito do CPF).
+      .replace(/\b(?:tel(?:efone)?|cel(?:ular)?|fone|whats(?:app)?|contato)\.?\s*[:=-]?\s*(\+?[\d\s().-]{9,20}\d)/gi,
+        (m, n) => { achados.push("TELEFONE:" + n.replace(/\D/g, "")); return " "; })
+      .replace(/\bcpf\.?\s*(?:n[ºo°.]*)?\s*[:=-]?\s*(\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2})(?!\d)/gi,
+        (m, n) => { achados.push("CPF:" + n.replace(/\D/g, "")); return " "; })
       // "Passaporte AB123456", "Passaporte nº CD654321": o número depois da palavra.
       .replace(/(?:passaporte|passport)\.?\s*(?:n[ºo°.]*)?\s*[:=-]?\s*([A-Za-z]{1,3}\s?\d{5,9})(?![\dA-Za-z])/gi,
         (m, n) => { achados.push("PASSAPORTE:" + n.replace(/\s/g, "").toUpperCase()); return " "; })
       .replace(/(?<!\d)\d{1,2}[/.-]\d{1,2}[/.-]\d{4}(?!\d)/g, (m) => { achados.push(m); return " "; })
-      .replace(/(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}(?!\d)/g, (m) => { achados.push(m.replace(/\D/g, "")); return " "; });
+      // 000.000.000-00: o formato já diz que é CPF (mesmo que não confira); 11 números soltos decidem depois.
+      .replace(/(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}(?!\d)/g, (m) => { achados.push((/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(m) ? "CPF:" : "") + m.replace(/\D/g, "")); return " "; });
     if (achados.length) resto = resto.replace(/\b(data de nascimento|nascimento|nasc|cpf|documento|doc)\b\.?\s*[:=-]?/gi, " ");
     resto = resto.replace(/\s*[:=-]\s*$/, "").replace(/\s+/g, " ").trim();
     return [...(resto ? [resto] : []), ...achados];
@@ -105,15 +111,19 @@
       for (const parte of bloco.split(/[\n,;]+/).flatMap(pedacos).map((x) => x.replace(/^\s*sobrenomes?\s*[:=-]\s*(.+)$/i, "SOBRENOME:$1")
         .replace(/^\s*(?:primeiros?\s+)?nomes?(?:\s+completo)?\s*[:=-]\s*(.+)$/i, "NOME:$1")
         .replace(/^\s*nacionalidade\s*[:=-]\s*(.+)$/i, "NACIONALIDADE:$1").replace(/^\s*pa[ií]s(?:\s+emissor)?\s*[:=-]\s*(.+)$/i, "PAIS:$1"))
-        .map((x) => /^(VALIDADE|PASSAPORTE|SOBRENOME|NOME|NACIONALIDADE|PAIS):/.test(x) ? x : x.replace(/^\s*[A-Za-zÀ-ÿ ]{2,20}\s*[:=-]\s*/, (m) => /cpf|nasc|tel|cel|fone|e-?mail|passaporte|nome/i.test(m) ? "" : m).trim()).filter(Boolean)) {
+        .map((x) => /^(VALIDADE|PASSAPORTE|SOBRENOME|NOME|NACIONALIDADE|PAIS|TELEFONE|CPF):/.test(x) ? x : x.replace(/^\s*[A-Za-zÀ-ÿ ]{2,20}\s*[:=-]\s*/, (m) => /cpf|nasc|tel|cel|fone|e-?mail|passaporte|nome/i.test(m) ? "" : m).trim()).filter(Boolean)) {
         if (parte.startsWith("VALIDADE:")) { p.passaporte_validade = ((x) => x.replace(/[.-]/g, "/").replace(/^(\d)\//, "0$1/").replace(/\/(\d)\//, "/0$1/"))(parte.slice(9)); continue; }
+        if (parte.startsWith("TELEFONE:")) { p.telefone = parte.slice(9); continue; }
+        if (parte.startsWith("CPF:")) { const d = parte.slice(4); if (!cpfValido(d)) p.cpf_duvidoso = true; else p.cpf ||= d; continue; }
         if (parte.startsWith("PASSAPORTE:")) { p.passaporte = parte.slice(11); continue; }
         if (parte.startsWith("SOBRENOME:")) { p.sobrenome = parte.slice(10).trim(); p.sobrenome_informado = true; continue; }
         if (parte.startsWith("NACIONALIDADE:")) { p.nacionalidade = parte.slice(14).trim(); continue; }
         if (parte.startsWith("PAIS:")) { p.passaporte_pais = parte.slice(5).trim(); continue; }
         if (parte.startsWith("NOME:") && !p.nome) { p.nome = parte.slice(5).trim(); p.nome_rotulado = true; continue; }
         const dig = parte.replace(/\D/g, "");
-        if (!/[A-Za-zÀ-ÿ]/.test(parte) && dig.length === 11 && !cpfValido(dig)) p.cpf_duvidoso = true; // CPF com número trocado? (ou celular)
+        // 11 números sem rótulo: CPF só se passar no dígito verificador; senão, com cara de celular (DDD + 9) é
+        // telefone, e o resto é CPF com número trocado (vira problema para a pessoa corrigir, nunca vai para a Smiles).
+        if (!/[A-Za-zÀ-ÿ]/.test(parte) && dig.length === 11 && !cpfValido(dig) && !/^[1-9]{2}9/.test(dig)) { p.cpf_duvidoso = true; continue; }
         if (/@/.test(parte)) p.email = parte.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/)?.[0] || "";
         else if (/^\d{1,2}[/.-]\d{1,2}[/.-]\d{4}$/.test(parte)) {
           const d = parte.replace(/[.-]/g, "/").replace(/^(\d)\//, "0$1/").replace(/\/(\d)\//, "/0$1/");
